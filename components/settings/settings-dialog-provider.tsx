@@ -17,6 +17,25 @@ import { useInteractionLayers, type CloseOutcome } from "@/components/interactio
 import { ChatGPTUIProvider } from "./chatgpt-connection.tsx";
 import { NativeSubscriptionUIProvider } from "./subscription-connections.tsx";
 
+export type WritableSection = "general" | "agent" | "models" | "appearance" | "graph" | "compaction";
+export const queuedSections = new Set<WritableSection>(["agent", "general"]);
+export const pendingSettingsWrites = new Set<Promise<boolean>>();
+let pendingDictationProviderSave: Promise<boolean> | undefined;
+
+/** Wait for queued edits, including writes from a dialog that has closed. */
+export async function waitForPendingSettingsWrites() {
+	while (pendingSettingsWrites.size) await Promise.all(pendingSettingsWrites);
+}
+
+/** Dictation observes the latest explicit provider save even after Settings closes. */
+export function getPendingDictationProviderSave(): Promise<boolean> | undefined {
+	return pendingDictationProviderSave;
+}
+
+export function setPendingDictationProviderSave(pending: Promise<boolean> | undefined) {
+	pendingDictationProviderSave = pending;
+}
+
 export type SectionId =
 	| "keys"
 	| "agent"
@@ -42,17 +61,16 @@ export interface SettingsWriteOrder {
 	acknowledged: number;
 	record?: UserSettings;
 	fileAccessError?: string | null;
+	pending: Map<WritableSection, Promise<boolean>>;
+	sectionAcknowledgements: Map<WritableSection, number>;
 	pendingWrites: number;
 	promptDeletion?: Promise<void>;
 	listeners: Set<(record: UserSettings, fileAccessError: string | null) => void>;
 }
 
-export const newWriteOrder = (): SettingsWriteOrder => ({
-	issued: 0,
-	acknowledged: 0,
-	pendingWrites: 0,
-	listeners: new Set(),
-});
+export function createWriteOrder(): SettingsWriteOrder {
+	return { issued: 0, acknowledged: 0, pending: new Map(), sectionAcknowledgements: new Map(), pendingWrites: 0, listeners: new Set() };
+}
 
 export const WriteOrderContext = createContext<RefObject<SettingsWriteOrder> | null>(null);
 
@@ -70,7 +88,8 @@ export function SettingsDialogProvider({
 }) {
 	const interactions = useInteractionLayers();
 	const layerId = useId();
-	const writeOrder = useRef(newWriteOrder());
+	const writeOrder = useRef<SettingsWriteOrder>(null!);
+	writeOrder.current ??= createWriteOrder();
 	const [show, setShow] = useState(false);
 	const [landOn, setLandOn] = useState<SectionId>("keys");
 	const [landOnRow, setLandOnRow] = useState<string | null>(null);
