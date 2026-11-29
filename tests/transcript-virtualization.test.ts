@@ -8,11 +8,34 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { StickToBottom } from "use-stick-to-bottom";
 import { VirtualTranscript } from "../components/virtual-transcript.tsx";
+import { MessageResponse } from "../components/ai-elements/message.tsx";
+import { sessionFindRanges } from "../components/session-find-dom.ts";
 import { transcriptJumpWindow, transcriptJumpRestoreOffset, transcriptJumpTravel } from "../components/transcript-jump.ts";
-import { transcriptReadingAnchor, transcriptWindow } from "../components/transcript-window.ts";
+import { transcriptInteractionRows, transcriptReadingAnchor, transcriptWindow } from "../components/transcript-window.ts";
 import { parseHTML } from "linkedom";
 import { transcriptScrollbarOffset } from "../components/transcript-scrollbar.ts";
 (globalThis as Record<string, unknown>).React = React;
+const searchDocument = parseHTML("<html><body></body></html>").document;
+
+test("selection pins rows even when a selection endpoint is a row element", () => {
+	const { document } = parseHTML(`<div id="transcript">
+		<div data-transcript-row="2"><span>Select this</span></div>
+		<div data-transcript-row="4"><span class="katex-display">α</span></div>
+	</div><div data-transcript-row="12" id="outside">Outside</div>`);
+	const root = document.getElementById("transcript")!;
+	const firstRow = root.firstElementChild!;
+	const formula = root.querySelector(".katex-display")!;
+	const outside = document.getElementById("outside")!;
+	assert.deepEqual(transcriptInteractionRows(root, null, {
+		anchorNode: formula.firstChild, focusNode: firstRow, isCollapsed: false,
+	}), [2, 3, 4], "selection pins every row even when the viewport moves elsewhere");
+	assert.deepEqual(transcriptInteractionRows(root, formula, {
+		anchorNode: outside, focusNode: formula, isCollapsed: false,
+	}), [4], "selection outside the transcript cannot pin extra rows");
+	assert.deepEqual(transcriptInteractionRows(root, null, {
+		anchorNode: firstRow, focusNode: firstRow, isCollapsed: true,
+	}), [], "clearing the selection releases its rows");
+});
 
 test("the reading anchor uses actual visible content and skips rows showing only their trailing gap", () => {
 	const { document } = parseHTML('<div id="scroll"><div id="rows"><div id="above"></div><div id="gap" style="padding-bottom: 16px"></div><div id="reading"></div><div id="below"></div></div></div>');
@@ -113,7 +136,7 @@ test("server rendering emits a bounded tail window rather than the full history"
 test("data Find reaches unmounted rows and preserves literal matching and global occurrence order", () => {
 	const rows = transcriptRows(Array.from({ length: 1000 }, (_, index): LhViewMessage => ({ id: `message-${index}`, role: "assistant",
 		parts: [{ type: "text", text: index === 725 ? "Needle and **NEEDLE** [a.b](https://excluded.invalid)" : "other text" }] })));
-	const index = transcriptSearchIndex(rows);
+	const index = transcriptSearchIndex(rows, searchDocument);
 	assert.deepEqual(findTranscriptMatches(index, "needle").map(match => [match.rowIndex, match.occurrence]), [[725, 0], [725, 1]]);
 	assert.equal(findTranscriptMatches(index, "a.b").length, 1);
 	assert.equal(findTranscriptMatches(index, "excluded.invalid").length, 0);
@@ -121,11 +144,34 @@ test("data Find reaches unmounted rows and preserves literal matching and global
 });
 
 test("Markdown search joins inline formatting, separates blocks and preserves code whitespace", () => {
-	assert.deepEqual(markdownSearchRuns("the **chain** [rule](https://example.com)\n\nsecond paragraph\n\n```ts\na  b\n```"), ["the chain rule", "second paragraph", "a  b"]);
+	assert.deepEqual(markdownSearchRuns("the **chain** [rule](https://example.com)\n\nsecond paragraph\n\n```ts\na  b\n```", searchDocument), ["the chain rule", "second paragraph", "a  b"]);
 	const rows = transcriptRows([{ id: "user", role: "user", parts: [{ type: "text", text: "a  b **literal**" }] }]);
-	const index = transcriptSearchIndex(rows);
+	const index = transcriptSearchIndex(rows, searchDocument);
 	assert.equal(findTranscriptMatches(index, "a  b").length, 1);
 	assert.equal(findTranscriptMatches(index, "**literal**").length, 1);
+});
+
+test("unmounted math and diagram search matches the rendered text used for highlights", () => {
+	const source = [
+		String.raw`Inline $\alpha$ label and legacy \(\beta\).`,
+		["$$", String.raw`\gamma + \delta`, "$$"].join("\n"),
+		["```math", String.raw`\omega`, "```"].join("\n"),
+		["```mermaid", "flowchart LR", String.raw`  source_only["Start & End"] -->|"edge label"| destination["Result $$\theta$$"]`, "```"].join("\n"),
+	].join("\n\n");
+	const rows = transcriptRows([{ id: "rich", role: "assistant", parts: [{ type: "text", text: source }] }]);
+	const index = transcriptSearchIndex(rows, searchDocument);
+	const html = renderToStaticMarkup(React.createElement(MessageResponse, { children: source }));
+	const { document } = parseHTML(`<div data-session-find-root id="row">${html}</div>`);
+	const row = document.getElementById("row")!;
+
+	for (const query of ["Inline α label", "β", "γ", "δ", "ω", "Start & End", "edge label", "θ"]) {
+		assert.equal(findTranscriptMatches(index, query).length, 1, query);
+		assert.equal(sessionFindRanges(row, query).length, 1, query);
+	}
+	for (const query of [String.raw`\alpha`, String.raw`\theta`, "source_only", "flowchart LR", "edge labelStart"]) {
+		assert.equal(findTranscriptMatches(index, query).length, 0, query);
+		assert.equal(sessionFindRanges(row, query).length, 0, query);
+	}
 });
 
 test("Find excludes internal payloads, hidden commitments and reasoning", () => {
@@ -140,11 +186,11 @@ test("streaming reuses unchanged search runs without retaining old versions of t
 	const cache: TranscriptSearchCache = new Map();
 	const messages: LhViewMessage[] = [{ id: "history", role: "assistant", parts: [{ type: "text", text: "Unchanged **history**" }] },
 		{ id: "tail", role: "assistant", parts: [{ type: "text", text: "Streaming" }] }];
-	const first = transcriptSearchIndex(transcriptRows(messages), cache);
+	const first = transcriptSearchIndex(transcriptRows(messages), searchDocument, cache);
 	for (let token = 0; token < 100; token++) {
 		const changed = structuredClone(messages);
 		changed[1]!.parts[0]!.text += ` ${token}`;
-		const next = transcriptSearchIndex(transcriptRows(changed), cache);
+		const next = transcriptSearchIndex(transcriptRows(changed), searchDocument, cache);
 		assert.equal(next[0]!.runs, first[0]!.runs);
 		assert.notEqual(next[1]!.runs, first[1]!.runs);
 		assert.equal(cache.size, 2);

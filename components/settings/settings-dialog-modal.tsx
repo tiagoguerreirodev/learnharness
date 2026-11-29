@@ -20,7 +20,9 @@ import type { CloseOutcome } from "@/components/interaction-layers";
 import {
 	CURRENT_SETTINGS_VERSION,
 	FACTORY_SETTINGS,
+	resolveExpandByDefault,
 	type DictationProvider,
+	type DisclosureKind,
 	type GeneralSettings,
 	type AppearanceSettings,
 	type CompactionSettings,
@@ -37,7 +39,7 @@ import { notifySettingsSaved } from "@/components/settings-signal";
 import { KeysSection } from "./keys-section.tsx";
 import { Hint } from "@/components/ui/hint";
 import { isDictationActive, useDictationActive } from "@/components/dictation-state";
-import { AppearanceSection, GraphSection } from "./appearance-section.tsx";
+import { AppearanceSection, GraphSection, StartExpandedSwitches } from "./appearance-section.tsx";
 import { KeyboardSection } from "./keyboard-section.tsx";
 import { PluginsSection } from "./plugins-section.tsx";
 import { PluginSettingsPage } from "./plugin-settings-page.tsx";
@@ -372,6 +374,18 @@ export function SettingsDialogBody({
 		}
 	}
 
+	// Each click flips the last acknowledged value. Keep the queue on the
+	// Settings host so closing and reopening the dialog cannot reorder saves.
+	function toggleDisclosure(kind: DisclosureKind) {
+		const authority = writeOrder.current;
+		const save = async () => {
+			const appearance = authority.record?.appearance;
+			const open = resolveExpandByDefault(appearance?.expandByDefault)[kind];
+			await write("appearance", { ...appearance, expandByDefault: { ...appearance?.expandByDefault, [kind]: !open } });
+		};
+		authority.disclosureSave = (authority.disclosureSave ?? Promise.resolve()).then(save);
+	}
+
 	const frame = (
 		<div
 			tabIndex={-1}
@@ -553,6 +567,7 @@ export function SettingsDialogBody({
 											write("appearance", next)
 										}
 									/>
+									<StartExpandedSwitches onToggle={toggleDisclosure} />
 								</SettingsSection>
 							)}
 							{active === "graph" && (

@@ -59,6 +59,7 @@ const DialogContext = createContext<{ open: (section?: string, row?: string) => 
 export interface SettingsWriteOrder {
 	issued: number;
 	acknowledged: number;
+	disclosureSave?: Promise<void>;
 	record?: UserSettings;
 	fileAccessError?: string | null;
 	pending: Map<WritableSection, Promise<boolean>>;
