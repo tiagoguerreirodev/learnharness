@@ -97,19 +97,19 @@ function openaiRow(id: string, overrides: Record<string, unknown> = {}) {
 
 let accountModels = [
 	{ slug: "gpt-6.1-sol", display_name: "GPT-6.1 Sol (ChatGPT)", visibility: "list" },
-	{ slug: "gpt-6.2-sol", display_name: "GPT-6.2 Sol (ChatGPT)", visibility: "list" },
-	{ slug: "gpt-6.2-astra", display_name: "GPT-6.2 Astra (ChatGPT)", visibility: "list" },
-	{ slug: "gpt-6.2-unknown", display_name: "GPT-6.2 Unknown (ChatGPT)", visibility: "list" },
-	{ slug: "gpt-6.2-hidden", display_name: "GPT-6.2 Hidden (ChatGPT)", visibility: "hide" },
+	{ slug: "gpt-6.3-sol", display_name: "GPT-6.3 Sol (ChatGPT)", visibility: "list" },
+	{ slug: "gpt-6.3-astra", display_name: "GPT-6.3 Astra (ChatGPT)", visibility: "list" },
+	{ slug: "gpt-6.3-unknown", display_name: "GPT-6.3 Unknown (ChatGPT)", visibility: "list" },
+	{ slug: "gpt-6.3-hidden", display_name: "GPT-6.3 Hidden (ChatGPT)", visibility: "hide" },
 ];
 
 const defaultPiDevPayload = () => ({
 	models: [
 		openaiRow("gpt-6.1-sol", { name: "Conflicting pi.dev GPT-6.1 Sol", contextWindow: 999_999 }),
-		openaiRow("gpt-6.2-sol"),
-		openaiRow("gpt-6.2-astra"),
-		openaiRow("gpt-6.2-not-offered"),
-		openaiRow("gpt-6.2-hidden"),
+		openaiRow("gpt-6.3-sol"),
+		openaiRow("gpt-6.3-astra"),
+		openaiRow("gpt-6.3-not-offered"),
+		openaiRow("gpt-6.3-hidden"),
 	],
 });
 
@@ -191,7 +191,7 @@ test("Case 1: ChatGPT-only end-to-end refresh, selection, clamping, streaming, c
 		.map((m: { id: string }) => m.id);
 	assert.deepEqual(initialChatGPTIds, ["gpt-6.1-sol"]);
 
-	// POST /api/models fetches pi.dev once, returns outcome: "updated" and immediately surfaces GPT-6.2 models.
+	// POST /api/models fetches pi.dev once, returns outcome: "updated" and immediately surfaces GPT-6.3 models.
 	const postRes = await POST();
 	assert.equal(postRes.status, 200);
 	assert.equal(piDevFetches, 1);
@@ -201,13 +201,13 @@ test("Case 1: ChatGPT-only end-to-end refresh, selection, clamping, streaming, c
 	const models: any[] = postBody.catalog.models;
 	assert.equal(models.some((m) => m.provider === "openai"), false);
 	const chatgptModels = models.filter((m) => m.provider === "chatgpt");
-	assert.deepEqual(chatgptModels.map((m) => m.id), ["gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra"]);
+	assert.deepEqual(chatgptModels.map((m) => m.id), ["gpt-6.1-sol", "gpt-6.3-sol", "gpt-6.3-astra"]);
 
-	const sol62 = chatgptModels.find((m) => m.id === "gpt-6.2-sol");
-	const astra62 = chatgptModels.find((m) => m.id === "gpt-6.2-astra");
-	assert.equal(sol62.name, "GPT-6.2 Sol (ChatGPT)");
-	assert.equal(astra62.name, "GPT-6.2 Astra (ChatGPT)");
-	for (const entry of [sol62, astra62]) {
+	const sol63 = chatgptModels.find((m) => m.id === "gpt-6.3-sol");
+	const astra63 = chatgptModels.find((m) => m.id === "gpt-6.3-astra");
+	assert.equal(sol63.name, "GPT-6.3 Sol (ChatGPT)");
+	assert.equal(astra63.name, "GPT-6.3 Astra (ChatGPT)");
+	for (const entry of [sol63, astra63]) {
 		assert.deepEqual(entry.cost, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
 		assert.equal(entry.contextWindow, 272000);
 		assert.equal(entry.supportedLevels.includes("off"), false);
@@ -216,7 +216,7 @@ test("Case 1: ChatGPT-only end-to-end refresh, selection, clamping, streaming, c
 	}
 
 	// Excluded models stay excluded; bundled gpt-6.1-sol retains bundled metadata.
-	for (const excluded of ["gpt-6.2-not-offered", "gpt-6.2-unknown", "gpt-6.2-hidden"]) {
+	for (const excluded of ["gpt-6.3-not-offered", "gpt-6.3-unknown", "gpt-6.3-hidden"]) {
 		assert.equal(chatgptModels.some((m) => m.id === excluded), false);
 	}
 	const bundled61 = piModels().getModel("openai", "gpt-6.1-sol");
@@ -227,15 +227,15 @@ test("Case 1: ChatGPT-only end-to-end refresh, selection, clamping, streaming, c
 	assert.equal(chatgpt61.contextWindow, 272000);
 
 	const limits = catalogContextLimits();
-	assert.equal(limits.get("chatgpt:gpt-6.2-sol"), 272000);
-	assert.equal(limits.get("chatgpt:gpt-6.2-astra"), 272000);
+	assert.equal(limits.get("chatgpt:gpt-6.3-sol"), 272000);
+	assert.equal(limits.get("chatgpt:gpt-6.3-astra"), 272000);
 
 	// PUT /api/settings/models clamps "off" -> "low".
 	const putRes = await PUT(
 		new Request("http://localhost/api/settings/models", {
 			method: "PUT",
 			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ strong: { model: { provider: "chatgpt", id: "gpt-6.2-sol" }, thinkingLevel: "off" } }),
+			body: JSON.stringify({ strong: { model: { provider: "chatgpt", id: "gpt-6.3-sol" }, thinkingLevel: "off" } }),
 		}),
 		{ params: Promise.resolve({ section: "models" }) },
 	);
@@ -248,7 +248,7 @@ test("Case 1: ChatGPT-only end-to-end refresh, selection, clamping, streaming, c
 	process.env.OPENAI_API_KEY = "sk-fixture-must-never-be-used";
 	try {
 		streamRequests.length = 0;
-		const engine = piEngineForSpec({ provider: "chatgpt", id: "gpt-6.2-sol", thinkingLevel: "medium" }, false);
+		const engine = piEngineForSpec({ provider: "chatgpt", id: "gpt-6.3-sol", thinkingLevel: "medium" }, false);
 		const result = await engine.streamFn(
 			engine.model,
 			normalizeContext({
@@ -261,7 +261,7 @@ test("Case 1: ChatGPT-only end-to-end refresh, selection, clamping, streaming, c
 		assert.equal(streamRequests.length, 1);
 		assert.equal(streamRequests[0]!.url, "https://api.openai.com/v1/responses");
 		assert.equal(streamRequests[0]!.authorization, "Bearer fixture-chatgpt-access");
-		assert.equal(streamRequests[0]!.body.model, "gpt-6.2-sol");
+		assert.equal(streamRequests[0]!.body.model, "gpt-6.3-sol");
 		assert.equal(streamRequests[0]!.body.reasoning?.effort, "medium");
 		assert.equal(streamRequests[0]!.body.store, false);
 	} finally {
@@ -273,14 +273,14 @@ test("Case 1: ChatGPT-only end-to-end refresh, selection, clamping, streaming, c
 	assert.equal(secondPost.status, 200);
 	assert.equal((await secondPost.json()).outcome, "unchanged");
 
-	// Account /v1/models subsequently adds gpt-6.2-not-offered (already cached in model-catalog.json).
-	accountModels = [...accountModels, { slug: "gpt-6.2-not-offered", display_name: "GPT-6.2 Not Offered (ChatGPT)", visibility: "list" }];
+	// Account /v1/models subsequently adds gpt-6.3-not-offered (already cached in model-catalog.json).
+	accountModels = [...accountModels, { slug: "gpt-6.3-not-offered", display_name: "GPT-6.3 Not Offered (ChatGPT)", visibility: "list" }];
 	const thirdPost = await POST();
 	assert.equal(thirdPost.status, 200);
 	const thirdBody = await thirdPost.json();
 	assert.equal(thirdBody.outcome, "updated");
 	assert.equal(
-		thirdBody.catalog.models.some((m: { provider: string; id: string }) => m.provider === "chatgpt" && m.id === "gpt-6.2-not-offered"),
+		thirdBody.catalog.models.some((m: { provider: string; id: string }) => m.provider === "chatgpt" && m.id === "gpt-6.3-not-offered"),
 		true,
 	);
 
@@ -322,8 +322,8 @@ test("Case 1: ChatGPT-only end-to-end refresh, selection, clamping, streaming, c
 	const restarted = JSON.parse(child.stdout);
 	assert.equal(restarted.status, 200);
 	assert.equal(restarted.piDevCalls, 0);
-	assert.equal(restarted.ids.includes("gpt-6.2-sol"), true);
-	assert.equal(restarted.ids.includes("gpt-6.2-astra"), true);
+	assert.equal(restarted.ids.includes("gpt-6.3-sol"), true);
+	assert.equal(restarted.ids.includes("gpt-6.3-astra"), true);
 });
 
 test("Case 2: fresh process POST before GET and deduplication when OPENAI_API_KEY is also set", async () => {
@@ -341,14 +341,14 @@ test("Case 2: fresh process POST before GET and deduplication when OPENAI_API_KE
 				"--input-type=module",
 				"-e",
 				`
-				const piDevRow = ${JSON.stringify(openaiRow("gpt-6.2-sol"))};
+				const piDevRow = ${JSON.stringify(openaiRow("gpt-6.3-sol"))};
 				globalThis.fetch = async (input) => {
 					const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 					if (url === "https://pi.dev/api/models/providers/openai?types=chat") {
 						return Response.json({ models: [piDevRow] });
 					}
 					if (url === "https://api.openai.com/v1/models") {
-						return Response.json({ models: [{ slug: "gpt-6.2-sol", display_name: "GPT-6.2 Sol (Fresh)", visibility: "list" }] });
+						return Response.json({ models: [{ slug: "gpt-6.3-sol", display_name: "GPT-6.3 Sol (Fresh)", visibility: "list" }] });
 					}
 					throw new Error("unexpected fetch: " + url);
 				};
@@ -369,7 +369,7 @@ test("Case 2: fresh process POST before GET and deduplication when OPENAI_API_KE
 		const freshResult = JSON.parse(child.stdout);
 		assert.equal(freshResult.status, 200);
 		assert.equal(freshResult.outcome, "updated");
-		assert.deepEqual(freshResult.ids, ["gpt-6.2-sol"]);
+		assert.deepEqual(freshResult.ids, ["gpt-6.3-sol"]);
 	} finally {
 		fs.rmSync(freshDir, { recursive: true, force: true });
 	}
@@ -395,7 +395,7 @@ test("Case 2: fresh process POST before GET and deduplication when OPENAI_API_KE
 	assert.equal(piDevFetches - concurrentPiDevBefore, 1);
 	assert.equal(accountModelsFetches - concurrentAccountBefore, 1);
 	for (const body of [firstBody, secondBody]) {
-		assert.equal(body.catalog.models.some((m: { provider: string; id: string }) => m.provider === "chatgpt" && m.id === "gpt-6.2-sol"), true);
+		assert.equal(body.catalog.models.some((m: { provider: string; id: string }) => m.provider === "chatgpt" && m.id === "gpt-6.3-sol"), true);
 	}
 
 	// Desktop IPC syncChatGPTStatus loads status once when connected and caches it.
@@ -459,7 +459,7 @@ test("Case 3: error atomicity preserves cached catalog, and disconnect yields no
 
 	for (const responder of [
 		() => new Response(null, { status: 503 }),
-		() => Response.json({ models: [openaiRow("gpt-6.2-bad", { samplingParams: { temperature: 0.7 } })] }),
+		() => Response.json({ models: [openaiRow("gpt-6.3-bad", { samplingParams: { temperature: 0.7 } })] }),
 	]) {
 		piDevResponder = responder;
 		const res = await POST();
@@ -468,7 +468,7 @@ test("Case 3: error atomicity preserves cached catalog, and disconnect yields no
 		const getRes = await GET();
 		assert.equal(getRes.status, 200);
 		const body = await getRes.json();
-		assert.equal(body.models.some((m: { provider: string; id: string }) => m.provider === "chatgpt" && m.id === "gpt-6.2-sol"), true);
+		assert.equal(body.models.some((m: { provider: string; id: string }) => m.provider === "chatgpt" && m.id === "gpt-6.3-sol"), true);
 	}
 
 	piDevResponder = () => Response.json(defaultPiDevPayload());

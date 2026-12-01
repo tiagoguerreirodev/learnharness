@@ -10,6 +10,7 @@ import { piModels, piEngineForSpec } from "../src/agent/models.ts";
 import { chatGPTAbortController, chatGPTFastTier, chatGPTModels, refreshChatGPTModels } from "../src/agent/chatgpt-bridge.ts";
 import { chatGPTHistory, chatGPTPayload } from "../src/agent/chatgpt-stream.ts";
 import { openAIWebSearch } from "../src/agent/openai-web-search.ts";
+import { refreshConnectionCatalog } from "../src/server/model-catalog.ts";
 
 const originalSend = Object.getOwnPropertyDescriptor(process, "send");
 const originalConnected = Object.getOwnPropertyDescriptor(process, "connected");
@@ -128,6 +129,32 @@ test("OAuth failure and background denial NEVER use ambient OPENAI_API_KEY", asy
 	}
 	leaseError = null;
 	assert.equal(requests.length, 0);
+});
+
+test("account-offered GPT-6.2 models use the ChatGPT lease, not the configured API key", async () => {
+	const models = [{ id: "gpt-6.2-sol", name: "Sol" }, { id: "gpt-6.2-astra", name: "Astra" }];
+	catalogModels = [...fastCatalog(), ...models];
+	try {
+		await refreshConnectionCatalog("chatgpt");
+		for (const { id } of models) {
+			requests = []; responseEvents = [complete()];
+			const engine = piEngineForSpec({ provider: "chatgpt", id });
+			const result = await engine.streamFn(engine.model, context()).result();
+			assert.equal(result.stopReason, "stop");
+			assert.equal(result.provider, "chatgpt");
+			assert.equal(requests.length, 1);
+			assert.equal(requests[0]!.url, "https://api.openai.com/v1/responses");
+			assert.equal(requests[0]!.authorization, "Bearer scratch-oauth-only");
+			const { body } = requests[0]!;
+			assert.equal(body.model, id);
+			assert.equal(body.store, false);
+			assert.ok(body.input.find((item: any) => item.role === "user")?.content.some((part: any) => part.type === "input_image"));
+			assert.ok(body.input.find((item: any) => item.type === "additional_tools")?.tools.some((tool: any) => tool.name === "scratch_tool"));
+		}
+	} finally {
+		catalogModels = fastCatalog();
+		await refreshChatGPTModels([model]);
+	}
 });
 
 test("consent revocation cancels only applicable background streams and preserves foreground", () => {

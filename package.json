@@ -29,8 +29,8 @@
 		"desktop:win": "rm -rf dist .next/standalone .next/cache/.tsbuildinfo && npm run build && node scripts/smoke-provider-runtime.mjs && node scripts/build-server.mjs && node scripts/smoke-server.mjs && npx electron-builder --win --x64 --publish never"
 	},
 	"dependencies": {
-		"@earendil-works/pi-agent-core": "1.5.2",
-		"@earendil-works/pi-ai": "1.5.2",
+		"@earendil-works/pi-agent-core": "1.7.0",
+		"@earendil-works/pi-ai": "1.7.0",
 		"@modelcontextprotocol/sdk": "1.32.1",
 		"@mozilla/readability": "^0.6.0",
 		"@radix-ui/react-focus-scope": "1.1.16",
