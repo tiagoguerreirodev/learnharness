@@ -24,7 +24,7 @@ const { PUT: putSection } = await import("../app/api/settings/[section]/route.ts
 const { GET: getThemes, POST: postTheme } = await import("../app/api/themes/route.ts");
 const { DELETE: deleteTheme } = await import("../app/api/themes/[id]/route.ts");
 const { readSettingsRecord, writeSettingsRecord, readThemeBoot, themeStore } = await import("../src/server/index.ts");
-const { BUILTIN_THEMES, exportThemeFile, themeVars, effectiveColors } = await import("../src/core/index.ts");
+const { BUILTIN_THEMES, exportThemeFile, themeVars, effectiveColors, TEXT_WIDTH_SIZES } = await import("../src/core/index.ts");
 const { AppearanceProvider, appearanceVars, resolveAppearance } = await import("../components/settings/appearance.tsx");
 const { AppearanceSection } = await import("../components/settings/appearance-section.tsx");
 type Theme = import("../src/core/index.ts").Theme;
@@ -208,6 +208,19 @@ describe("export reflects what I see", () => {
 		assert.equal(res.status, 201);
 		const { theme } = (await res.json()) as { theme: Theme };
 		assert.equal(theme.id, "catppuccin-mocha-2", "the preset's id stays reserved");
-		assert.deepEqual(themeVars(effectiveColors(theme, undefined), theme.mode), readThemeBoot().vars);
+		const colorVars = themeVars(effectiveColors(theme, undefined), theme.mode);
+		const bootVars = readThemeBoot().vars;
+		assert.deepEqual(colorVars, Object.fromEntries(Object.keys(colorVars).map((name) => [name, bootVars[name]])));
+	});
+});
+
+describe("first paint honors the saved type knobs", () => {
+	it("server-renders the saved text width, not the full-width stylesheet default", async () => {
+		await put("appearance", { textWidth: "md", constrainMedia: true, proseFontSize: 18 });
+		const { vars } = readThemeBoot();
+		assert.equal(vars["--lh-text-max"], TEXT_WIDTH_SIZES.md);
+		assert.equal(vars["--lh-media-max"], TEXT_WIDTH_SIZES.md);
+		assert.equal(vars["--lh-prose-size"], "18px");
+		assert.deepEqual(vars, appearanceVars(resolveAppearance(readSettingsRecord()!.appearance), readThemeBoot().theme));
 	});
 });

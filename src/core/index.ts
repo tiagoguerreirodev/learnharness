@@ -76,6 +76,9 @@ export * from "./file-access.ts";
 // presets and the theme → CSS-token adapter — pure, shared by the layout,
 // the provider, Settings and the themes API.
 export * from "./themes.ts";
+// appearance-vars.ts: resolved appearance → <html> CSS variables, shared
+// by the first-paint layout and the live provider.
+export * from "./appearance-vars.ts";
 export * from "./dictation.ts";
 // graph-deletion.ts (wave 6): the whole module is PURE but storage-port
 // driven — the deletion RUNS server-side only. The shell needs exactly one
