@@ -16,6 +16,7 @@
 		"dev": "npm run plugins:build-core && npm run plugins:build-authoring && next dev -H localhost",
 		"build": "npm run plugins:build-core && npm run plugins:build-authoring && next build",
 		"start": "next start -H localhost",
+		"docker:publish": "docker build --no-cache -t tiago98751/learnharness:latest - < Dockerfile && docker push tiago98751/learnharness:latest",
 		"test": "NODE_ENV=test tsx --test tests/*.test.ts tests/*.test.tsx",
 		"lint": "eslint .",
 		"typecheck": "tsc --noEmit",
