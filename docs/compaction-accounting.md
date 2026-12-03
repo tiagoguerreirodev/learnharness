@@ -106,7 +106,7 @@ synthetic summary and saved usage; it does not measure real provider input.
 
 Every turn of a chat waits for a running compaction, so one summary call is bounded. A summary that has not returned within **four minutes** is aborted: the compaction fails, saved history and any prior summary stay untouched, and the waiting turn proceeds. The next turn-start gate retries.
 
-The summary is still written by the session's own conversation model, but its thinking level is capped at **medium**. At `max`, a long span can spend minutes in thinking before the first summary token, all of it behind the gate. Regression coverage: [summary deadline](../tests/compaction-deadline.test.ts).
+The session's own model writes the summary. Summary requests use at most **medium** reasoning when the model supports a level at or below that ceiling. Models that require a higher level use their lowest supported level. At `max`, a long span can spend minutes in thinking before the first summary token, all of it behind the gate. Regression coverage is in the [summary deadline tests](../tests/compaction-deadline.test.ts).
 
 ### Implementation references
 

@@ -28,7 +28,7 @@
  */
 
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import type { Usage } from "@earendil-works/pi-ai";
+import type { CacheRetention, Usage } from "@earendil-works/pi-ai";
 import {
 	activeCompactionOf,
 	buildCompactionPrompt,
@@ -47,7 +47,7 @@ import {
 } from "../core/index.ts";
 import { emit } from "../core/events.ts";
 import type { ChatStore } from "../core/ports.ts";
-import type { PiEngine } from "../agent/models.ts";
+import { piEngineForSpec, type PiEngine, type ResolvedModelSpec } from "../agent/models.ts";
 import { runSubagent } from "../agent/subagents/pi-run.ts";
 import { isTurnRunning } from "./turn-liveness.ts";
 
@@ -69,14 +69,11 @@ export const COMPACTION_SUMMARY_TIMEOUT_MS = 4 * 60_000;
 /** Condensing a transcript does not need deep deliberation. At "max" a 100k-token
  *  span spent ~250 s in silent thinking before the first summary token (measured
  *  with the Claude Code provider) — all of it behind the structural gate. */
-export const SUMMARIZER_MAX_THINKING_LEVEL = "medium";
-const THINKING_LEVEL_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+const SUMMARIZER_MAX_THINKING_LEVEL = "medium";
 
-/** The chat's own engine with its thinking level capped for the summary call. */
-export function summarizerEngine(engine: PiEngine): PiEngine {
-	const cap = THINKING_LEVEL_ORDER.indexOf(SUMMARIZER_MAX_THINKING_LEVEL);
-	if (!engine.level || THINKING_LEVEL_ORDER.indexOf(engine.level) <= cap) return engine;
-	return { ...engine, level: SUMMARIZER_MAX_THINKING_LEVEL as PiEngine["level"] };
+/** Resolve the chat's own model with the ceiling applied at provider dispatch. */
+export function compactionEngineForSpec(spec: ResolvedModelSpec, cacheRetention?: () => CacheRetention | undefined): PiEngine {
+	return piEngineForSpec(spec, true, undefined, cacheRetention, SUMMARIZER_MAX_THINKING_LEVEL);
 }
 
 /** Race the summary against its deadline; on expiry abort the model call
@@ -114,7 +111,7 @@ async function subagentSummarizer(prompt: string, engine: PiEngine, signal?: Abo
 		// for a one-shot text job (the cast documents the dead path).
 		role: "researcher" as never,
 		prompt,
-		engine: summarizerEngine(engine),
+		engine,
 		abortSignal: signal,
 		systemPrompt: SUMMARIZER_SYSTEM_PROMPT,
 		// Operational work for the foreground conversation, not a worker task.

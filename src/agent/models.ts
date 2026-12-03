@@ -152,12 +152,26 @@ function defaultThinkingLevel(model: Model<Api>): ThinkingLevel {
 	return supported[0] ?? "off";
 }
 
+const THINKING_LEVEL_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+
+function resolveThinkingLevel(model: Model<Api>, preference?: ThinkingLevel, maximum?: ThinkingLevel): ThinkingLevel {
+	const level = preference ? clampThinkingLevel(model, preference) : defaultThinkingLevel(model);
+	if (maximum === undefined) return level;
+	const cap = THINKING_LEVEL_ORDER.indexOf(maximum);
+	if (THINKING_LEVEL_ORDER.indexOf(level) <= cap) return level;
+
+	// Pi resolves unsupported levels upward first. A ceiling needs to
+	// choose a supported level below it whenever possible instead.
+	const supported = getSupportedThinkingLevels(model);
+	return supported.filter((candidate) => THINKING_LEVEL_ORDER.indexOf(candidate) <= cap).at(-1) ?? supported[0] ?? "off";
+}
+
 /** The production engine for a RESOLVED spec (model slots wave,
  *  2026-09-20): provider-aware catalog lookup + thinking clamp. The API
  *  key is resolved by pi-ai itself from the environment per request (the
  *  keys seam reflects file-saved keys into env), so the engine never
  *  hardcodes OpenRouter's. */
-export function piEngineForSpec(spec: ResolvedModelSpec, background: boolean | (() => boolean) = true, lifecycle?: ChatGPTDispatchLifecycle, cacheRetention?: () => CacheRetention | undefined): PiEngine {
+export function piEngineForSpec(spec: ResolvedModelSpec, background: boolean | (() => boolean) = true, lifecycle?: ChatGPTDispatchLifecycle, cacheRetention?: () => CacheRetention | undefined, maxThinkingLevel?: ThinkingLevel): PiEngine {
 	const models: Models = piModels();
 	const nativeId = nativeSubscriptionId(spec.provider);
 	const registeredModel = spec.provider === "chatgpt" ? chatGPTModel(spec.id) : nativeId ? nativeSubscriptionModel(spec.provider, spec.id) : models.getModel(spec.provider, spec.id);
@@ -173,9 +187,7 @@ export function piEngineForSpec(spec: ResolvedModelSpec, background: boolean | (
 	// supports); SET level → pi's native nearest-clamp (model swaps keep
 	// the user's intent and adapt honestly).
 	const thinkingPreference = spec.thinkingLevel;
-	const level = thinkingPreference
-		? clampThinkingLevel(model, thinkingPreference)
-		: defaultThinkingLevel(model);
+	const level = resolveThinkingLevel(model, thinkingPreference, maxThinkingLevel);
 	// A lesson's agent loop can stay alive through many tool calls. Remember
 	// only that this is a custom route, never its configuration for that run.
 	return {
@@ -201,9 +213,7 @@ export function piEngineForSpec(spec: ResolvedModelSpec, background: boolean | (
 				const current = piModels();
 				const currentModel = current.getModel(spec.provider, spec.id);
 				if (!currentModel) return lazyStream(requestModel, async () => { throw new Error("The selected custom model is unavailable."); });
-				const currentLevel = thinkingPreference
-					? clampThinkingLevel(currentModel, thinkingPreference)
-					: defaultThinkingLevel(currentModel);
+				const currentLevel = resolveThinkingLevel(currentModel, thinkingPreference, maxThinkingLevel);
 				return current.streamSimple(permitImages(currentModel), context, { ...requestOptions, reasoning: currentLevel === "off" ? undefined : currentLevel });
 			}
 			const purpose = typeof background === "function" ? background : () => background;

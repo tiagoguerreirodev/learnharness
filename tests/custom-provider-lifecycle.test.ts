@@ -13,6 +13,7 @@ const originalFetch = globalThis.fetch;
 process.env = { ...(originalEnv.NODE_TEST_CONTEXT ? { NODE_TEST_CONTEXT: originalEnv.NODE_TEST_CONTEXT } : {}), ...(originalEnv.NODE_OPTIONS ? { NODE_OPTIONS: originalEnv.NODE_OPTIONS } : {}), NODE_ENV: "test", HOME: scratch, LH_DATA_DIR: scratch, LH_AUTH_FILE: path.join(scratch, "auth.json"), LH_IGNORE_ENV_KEYS: "1" };
 const { writeSettings, readSettings } = await import("../src/store/settings.ts");
 const { piEngineForSpec, piModels } = await import("../src/agent/models.ts");
+const { compactionEngineForSpec } = await import("../src/server/compaction.ts");
 await import("../src/server/keys.ts");
 const { readCustomAuth } = await import("../src/store/auth.ts");
 const { persistCustomAuth, customAuthState } = await import("../src/server/custom-provider-auth.ts");
@@ -71,6 +72,15 @@ test("original saved thinking preference recovers after capability expansion and
 	assert.equal(engine.level, "off");
 	await run(engine); configure("http://first/v1", true); await run(engine); configure(); await run(engine);
 	assert.deepEqual(requests.map((r) => r.body.reasoning_effort), [undefined, "high", undefined]);
+});
+test("compaction keeps the reasoning ceiling after custom model capabilities change", async () => {
+	const engine = compactionEngineForSpec({ provider: "custom", id: "m", thinkingLevel: "high" });
+	await run(engine);
+	configure("http://first/v1", true);
+	await run(engine);
+	configure();
+	await run(engine);
+	assert.deepEqual(requests.map((r) => r.body.reasoning_effort), [undefined, "medium", undefined]);
 });
 test("unset preference reselects the existing default against current reasoning metadata", async () => {
 	const engine = piEngineForSpec({ provider: "custom", id: "m" });
