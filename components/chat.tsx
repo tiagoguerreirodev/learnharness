@@ -1738,20 +1738,26 @@ export function Chat({
 					    structure beside the phase chip — access to the full-DAG popup
 					    at every width; the marginalia is the wide-screen glance view. */}
 					{planTree && (
-						<Hint label="Open the full plan" side="bottom">
-<button
-							type="button"
-							data-testid="plan-chip"
-							onClick={(e) => {
-								blurAfterPointerClick(e);
-								setPlanOpen(true);
-							}}
-							className="lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:border-border hover:text-foreground"
-						>
-							<WaypointsIcon className="size-3.5 text-primary" aria-hidden />
-							Plan
-						</button>
-</Hint>
+						<Hint label={planOpen ? "Close the plan" : "Open the full plan"} side="bottom">
+							<button
+								type="button"
+								data-testid="plan-chip"
+								aria-expanded={planOpen}
+								onClick={(e) => {
+									blurAfterPointerClick(e);
+									setPlanOpen((open) => !open);
+								}}
+								className={cn(
+									"lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium uppercase tracking-wide transition-colors",
+									planOpen
+										? "border-border bg-accent text-foreground"
+										: "border-border/80 text-muted-foreground hover:border-border hover:text-foreground",
+								)}
+							>
+								<WaypointsIcon className="size-3.5 text-primary" aria-hidden />
+								Plan
+							</button>
+						</Hint>
 					)}
 					{/* The extraction ring (owner-locked redesign, 2026-09-24): fills
 					    with uncovered vs the chunk threshold, pulses while a run is in
@@ -1917,7 +1923,6 @@ export function Chat({
 												const pi = start + offset;
 												if (part.pluginProblem) return <ProblemCard key={pi} part={{ ...part, state: part.state ?? "input-available", toolCallId: part.toolCallId ?? "" }} />;
 												if (part.pluginQuestion) return <PluginQuestionPart key={pi} part={part} chatId={chatId} />;
-												const isLastPart = mi === messages.length - 1 && pi === m.parts.length - 1;
 												// The step boundary where teaching begins (round 8): when
 												// the teach flip happens in a LATER step, its PhaseDivider
 												// replaces this boundary's plain hairline.
@@ -1955,13 +1960,22 @@ export function Chat({
 															</div>
 														);
 													}
-													case "reasoning":
+													case "reasoning": {
+														if (m.parts[pi - 1]?.type === "reasoning") return null;
+														const texts = [part.text ?? ""];
+														let groupEnd = pi + 1;
+														while (m.parts[groupEnd]?.type === "reasoning") {
+															texts.push(m.parts[groupEnd]?.text ?? "");
+															groupEnd++;
+														}
+														const isStreaming = status === "streaming" && mi === messages.length - 1 && groupEnd === m.parts.length;
 														return (
-															<Reasoning key={pi} stateKey={part.id ?? `reasoning-${pi}`} isStreaming={status === "streaming" && isLastPart} className="lh-measure lh-breakout mb-2">
+															<Reasoning key={pi} stateKey={part.id ?? `reasoning-${pi}`} isStreaming={isStreaming} className="lh-measure lh-breakout mb-2">
 																<ReasoningTrigger />
-																<ReasoningContent>{part.text ?? ""}</ReasoningContent>
+																<ReasoningContent>{texts}</ReasoningContent>
 															</Reasoning>
 														);
+													}
 													case "step-start":
 														return <Fragment key={`step-${pi}`}>
 															{renderSideEntry(sideEntries.get(m.id)?.get(pi))}
