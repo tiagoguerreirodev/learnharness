@@ -138,7 +138,8 @@ export async function refreshChatGPTModels(supported: Model<"openai-responses">[
    acceptStatus(state, value);
    if (value.epoch !== state.stamp.epoch || value.authorityRevision !== state.stamp.authorityRevision || value.accountId !== state.status.activeId || !chatGPTConnected()) return;
    state.catalogAccount = value.accountId;
-   state.models = value.models.flatMap((entry) => {
+   state.fast = new Map(value.models.flatMap((entry) => entry.fast && typeof entry.fast.description === "string" ? [[entry.id, { description: entry.fast.description }] as const] : []));
+   state.models =value.models.flatMap((entry) => {
     const known = supported.find((m) => m.id === entry.id && m.api === "openai-responses");
     return known ? [{ ...known, provider: "chatgpt", name: entry.name, headers: undefined, samplingParams: undefined, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }] : [];
    });
