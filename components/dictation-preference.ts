@@ -3,11 +3,11 @@
 import { useSyncExternalStore } from "react";
 import {
 	FACTORY_SETTINGS, isDictationLanguage, sanitizeUserSettings,
-	type DictationLanguage, type DictationProvider, type UserSettings,
+	type DictationLanguage, type UserSettings,
 } from "@/src/core";
 import { notifySettingsSaved, onSettingsSaved } from "@/components/settings-signal";
 
-const INITIAL = { language: undefined as DictationLanguage | undefined, provider: undefined as DictationProvider | undefined, saving: false, error: null as string | null };
+const INITIAL = { language: undefined as DictationLanguage | undefined, saving: false, error: null as string | null };
 
 /** One confirmed preference and one write in flight, shared by every surface.
  * The factory keeps transport tests isolated without a second persistence path.
@@ -44,7 +44,7 @@ export function createDictationLanguageStore(request: typeof fetch, saved: () =>
 				if (version !== revision) return getLanguage();
 				const language = record?.dictation?.language ?? FACTORY_SETTINGS.dictation.language;
 				needsRead = false;
-				publish({ language, provider: record?.general?.dictationProvider ?? FACTORY_SETTINGS.general.dictationProvider, error: null });
+				publish({ language, error: null });
 				return language;
 			} catch {
 				if (version !== revision) return getLanguage();
@@ -77,7 +77,7 @@ export function createDictationLanguageStore(request: typeof fetch, saved: () =>
 				const body = await res.json() as { settings: UserSettings };
 				const confirmed = body.settings?.dictation?.language;
 				if (!isDictationLanguage(confirmed)) throw new Error();
-				publish({ language: confirmed, provider: body.settings?.general?.dictationProvider ?? FACTORY_SETTINGS.general.dictationProvider, error: null });
+				publish({ language: confirmed, error: null });
 				saved();
 				return true;
 			} catch {
@@ -102,13 +102,8 @@ export function createDictationLanguageStore(request: typeof fetch, saved: () =>
 		}
 	}
 
-	async function getProvider(): Promise<DictationProvider> {
-		await getLanguage();
-		return snapshot.provider ?? FACTORY_SETTINGS.general.dictationProvider;
-	}
-
 	return {
-		load, save, getLanguage, getProvider,
+		load, save, getLanguage,
 		getSnapshot: () => snapshot,
 		getServerSnapshot: () => INITIAL,
 		subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
@@ -133,7 +128,7 @@ function subscribe(listener: () => void) {
 		// The cached preferences outlive a page, so their invalidation listener
 		// must also survive periods when no dictation surface is mounted.
 		stopSignals = onSettingsSaved((section) => {
-			if ((section === "dictation" && !announcingSave) || section === "general") void store.load(true).catch(() => {});
+			if (section === "dictation" && !announcingSave) void store.load(true).catch(() => {});
 		});
 	}
 	// A confirmed preference lives for the window, not the page. Navigation
@@ -144,5 +139,5 @@ function subscribe(listener: () => void) {
 
 export function useDictationLanguage() {
 	const snapshot = useSyncExternalStore(subscribe, store.getSnapshot, store.getServerSnapshot);
-	return { ...snapshot, load: store.load, save: store.save, getLanguage: store.getLanguage, getProvider: store.getProvider };
+	return { ...snapshot, load: store.load, save: store.save, getLanguage: store.getLanguage };
 }

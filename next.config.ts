@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import type { NextConfig } from "next";
-import { MAX_DICTATION_WAV_BYTES } from "./src/core/dictation.ts";
 import { MAX_IMPORT_BODY_BYTES } from "./lib/notes-import-limits.ts";
 
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string; homepage: string };
@@ -8,9 +7,10 @@ const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), 
 const nextConfig: NextConfig = {
 	// Public build metadata only; no new runtime Electron version API.
 	env: { LH_VERSION: pkg.version, LH_HOMEPAGE: pkg.homepage },
-	// The proxy buffer must accommodate both bounded import and dictation
-	// requests. Each route still enforces its own request-body limit.
-	experimental: { proxyClientMaxBodySize: Math.max(MAX_IMPORT_BODY_BYTES, MAX_DICTATION_WAV_BYTES) },
+	// Leave multipart headroom above the 25 MiB file allowance. This is a
+	// proxy buffer, not a rejection gate: the import route also bounds reads,
+	// validates actual file bytes and handles incomplete multipart bodies.
+	experimental: { proxyClientMaxBodySize: MAX_IMPORT_BODY_BYTES },
 	// Desktop target (Electron wrapper, 2026-09-17): standalone output = a
 	// self-contained .next/standalone/server.js the Electron shell spawns
 	// on 127.0.0.1. Harmless for plain web deploys (extra build output).
@@ -94,6 +94,12 @@ const nextConfig: NextConfig = {
 			// Wave E stage 2: resvg rasterizes visual-maker SVGs natively; same
 			// per-platform-binary story as the canvas above (one per build).
 			"node_modules/@resvg/resvg-js-*/**/*",
+			// On-device dictation: the transcriber child (src/server/local-stt/
+			// runtime.ts) loads these by path, outside the module graph. The
+			// glob matches sherpa-onnx-node and this build's one platform
+			// package, which it requires as a sibling (../sherpa-onnx-<os>-<arch>).
+			"src/server/local-stt/*.cjs",
+			"node_modules/sherpa-onnx-*/**/*",
 			"node_modules/@earendil-works/pi-ai/dist/providers/data/**/*",
 			// Public native OAuth factories load these flows through variable imports.
 			// Electron main uses the same standalone SDK; the offline runtime gate

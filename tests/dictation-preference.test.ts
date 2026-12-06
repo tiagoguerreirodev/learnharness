@@ -109,42 +109,40 @@ test("capture also waits for a write initiated as a pending read publishes its r
 	off();
 });
 
-test("a provider refresh arriving during a language save is not lost", async () => {
+test("a settings refresh arriving during a language save is not lost", async () => {
 	let finishWrite!: (response: Response) => void;
 	let reads = 0;
 	const store = createDictationLanguageStore(async (_url, init) => {
 		if (init?.method === "PUT") return new Promise<Response>((resolve) => { finishWrite = resolve; });
 		reads++;
-		return Response.json({ settings: { version: 1, general: { dictationProvider: reads === 1 ? "deepgram" : "openai" }, dictation: { language: reads === 1 ? "en" : "multi" } } });
+		return Response.json({ settings: { version: 1, dictation: { language: reads === 1 ? "en" : "de" } } });
 	});
-	assert.equal(await store.getProvider(), "deepgram");
+	assert.equal(await store.getLanguage(), "en");
 	const save = store.save("multi");
 	await Promise.resolve();
-	const refresh = store.load(true);
-	const provider = store.getProvider();
-	finishWrite(Response.json({ settings: { version: 1, general: { dictationProvider: "deepgram" }, dictation: { language: "multi" } } }));
+	void store.load(true);
+	finishWrite(Response.json({ settings: { version: 1, dictation: { language: "multi" } } }));
 	assert.equal(await save, true);
-	assert.equal(await refresh, "multi");
-	assert.equal(await provider, "openai");
+	assert.equal(await store.getLanguage(), "de", "the refresh requested during the save still reads");
 	assert.equal(reads, 2);
 });
 
 
-test("a failed language save does not discard a provider refresh already in flight", async () => {
+test("a failed language save does not discard a refresh already in flight", async () => {
 	let finishOldRead!: (response: Response) => void;
 	let reads = 0;
 	const store = createDictationLanguageStore(async (_url, init) => {
 		if (init?.method === "PUT") return Response.json({}, { status: 500 });
 		reads++;
 		if (reads === 2) return new Promise<Response>((resolve) => { finishOldRead = resolve; });
-		return Response.json({ settings: { version: 1, general: { dictationProvider: reads === 1 ? "deepgram" : "openai" }, dictation: { language: "en" } } });
+		return Response.json({ settings: { version: 1, dictation: { language: reads === 1 ? "en" : "de" } } });
 	});
-	assert.equal(await store.getProvider(), "deepgram");
+	assert.equal(await store.getLanguage(), "en");
 	const oldRefresh = store.load(true);
 	await Promise.resolve();
 	assert.equal(await store.save("multi"), false);
-	finishOldRead(Response.json({ settings: { version: 1, general: { dictationProvider: "openai" }, dictation: { language: "en" } } }));
-	assert.equal(await oldRefresh, "en");
-	assert.equal(await store.getProvider(), "openai");
-	assert.equal(reads, 3, "a failed save must not make stale provider settings authoritative");
+	finishOldRead(Response.json({ settings: { version: 1, dictation: { language: "en" } } }));
+	assert.equal(await oldRefresh, "de", "the superseded read re-reads instead of publishing stale settings");
+	assert.equal(await store.getLanguage(), "de");
+	assert.equal(reads, 3, "a failed save must not make stale settings authoritative");
 });

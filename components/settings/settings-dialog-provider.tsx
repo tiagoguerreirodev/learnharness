@@ -20,20 +20,10 @@ import { NativeSubscriptionUIProvider } from "./subscription-connections.tsx";
 export type WritableSection = "general" | "agent" | "models" | "appearance" | "graph" | "compaction";
 export const queuedSections = new Set<WritableSection>(["agent", "general"]);
 export const pendingSettingsWrites = new Set<Promise<boolean>>();
-let pendingDictationProviderSave: Promise<boolean> | undefined;
 
 /** Wait for queued edits, including writes from a dialog that has closed. */
 export async function waitForPendingSettingsWrites() {
 	while (pendingSettingsWrites.size) await Promise.all(pendingSettingsWrites);
-}
-
-/** Dictation observes the latest explicit provider save even after Settings closes. */
-export function getPendingDictationProviderSave(): Promise<boolean> | undefined {
-	return pendingDictationProviderSave;
-}
-
-export function setPendingDictationProviderSave(pending: Promise<boolean> | undefined) {
-	pendingDictationProviderSave = pending;
 }
 
 export type SectionId =

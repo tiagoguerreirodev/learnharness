@@ -21,10 +21,7 @@ async function fixture(mode: "select" | "text" = "select") {
 		createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
 	}
 	class Worklet {
-		port = {
-			onmessage: (_event: { data: unknown }) => {},
-			postMessage: () => queueMicrotask(() => this.port.onmessage({ data: { type: "flushed" } })),
-		};
+		port = { onmessage: (_event: { data: unknown }) => {} };
 		constructor() { worklet = this; }
 		connect() {}
 		disconnect() {}
@@ -35,9 +32,12 @@ async function fixture(mode: "select" | "text" = "select") {
 		AudioContext: Context, AudioWorkletNode: Worklet,
 		navigator: { userAgent: "", platform: "", mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) } },
 		fetch: async (url: string) => {
-			if (url === "/api/settings") return Response.json({ settings: { version: 1, general: { dictationProvider: "openai" } } });
-			if (url === "/api/keys") return Response.json({ keys: [{ id: "OPENAI_API_KEY", present: true }] });
-			if (url === "/api/stt/openai") return new Promise<Response>((resolve) => { resolveUpload = resolve; });
+			// On-device dictation: no Deepgram key and a ready model, so the
+			// transcript arrives only after the post-stop transcription request.
+			if (url === "/api/settings") return Response.json({ settings: { version: 1, dictation: { language: "en" } } });
+			if (url === "/api/stt/token") return Response.json({}, { status: 503 });
+			if (url === "/api/stt/local") return Response.json({ deepgramKey: false, model: { state: "ready", totalBytes: 670, id: "p", label: "Parakeet v3" } });
+			if (url === "/api/stt/local/transcribe") return new Promise<Response>((resolve) => { resolveUpload = resolve; });
 			throw new Error(`Unexpected request ${url}`);
 		},
 	})) {

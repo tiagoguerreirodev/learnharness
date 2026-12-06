@@ -21,7 +21,6 @@ import {
 	CURRENT_SETTINGS_VERSION,
 	FACTORY_SETTINGS,
 	resolveExpandByDefault,
-	type DictationProvider,
 	type DisclosureKind,
 	type GeneralSettings,
 	type AppearanceSettings,
@@ -38,7 +37,6 @@ import { MENU_CLOSE_EVENT, MENU_OPEN_EVENT } from "@/components/menu-shell";
 import { notifySettingsSaved } from "@/components/settings-signal";
 import { KeysSection } from "./keys-section.tsx";
 import { Hint } from "@/components/ui/hint";
-import { isDictationActive, useDictationActive } from "@/components/dictation-state";
 import { AppearanceSection, GraphSection, StartExpandedSwitches } from "./appearance-section.tsx";
 import { KeyboardSection } from "./keyboard-section.tsx";
 import { PluginsSection } from "./plugins-section.tsx";
@@ -46,10 +44,8 @@ import { PluginSettingsPage } from "./plugin-settings-page.tsx";
 import { usePlugins } from "@/components/plugins";
 import {
 	createWriteOrder,
-	getPendingDictationProviderSave,
 	pendingSettingsWrites,
 	queuedSections,
-	setPendingDictationProviderSave,
 	waitForPendingSettingsWrites,
 	WriteOrderContext,
 	type SectionId,
@@ -124,7 +120,6 @@ export function SettingsDialogBody({
 	standaloneWriteOrder.current ??= createWriteOrder();
 	const writeOrder = inheritedWriteOrder ?? standaloneWriteOrder;
 	const { snapshot } = usePlugins();
-	const dictationActive = useDictationActive();
 	const [pendingGeneralEdits, setPendingGeneralEdits] = useState<Array<(current: GeneralSettings | undefined) => GeneralSettings>>([]);
 	const [record, setRecord] = useState<UserSettings | null | undefined>(
 		undefined,
@@ -337,19 +332,6 @@ export function SettingsDialogBody({
 		});
 	};
 
-	function saveDictationProvider(dictationProvider: DictationProvider) {
-		if (isDictationActive()) return;
-		const pending = writeGeneral(
-			(current) => ({ ...current, dictationProvider }),
-			(stored) => (stored.general?.dictationProvider ?? FACTORY_SETTINGS.general.dictationProvider) === dictationProvider,
-		);
-		setPendingDictationProviderSave(pending);
-		const clear = () => {
-			if (getPendingDictationProviderSave() === pending) setPendingDictationProviderSave(undefined);
-		};
-		void pending.then(clear, clear);
-	}
-
 	async function deletePromptOverride(path: string, remove: () => Promise<boolean>) {
 		const authority = writeOrder.current;
 		// DELETE only acknowledges a key removal. Don't patch a mirror that
@@ -499,26 +481,6 @@ export function SettingsDialogBody({
 											void writeGeneral((current) => ({ ...current, autoUpdate: on }))
 										}
 									/>
-									<SettingsGroup label="Dictation" testid="group-dictation-settings">
-										<SettingsRow label="Speech provider" hint="OpenAI dictation uses your OpenAI API key and is billed separately from your ChatGPT plan.">
-											<select
-												aria-label="Speech provider"
-												data-testid="dictation-provider"
-												disabled={dictationActive}
-												value={general?.dictationProvider ?? FACTORY_SETTINGS.general.dictationProvider}
-											onChange={(event) => {
-												const dictationProvider = event.target.value;
-												if (dictationProvider === "deepgram" || dictationProvider === "openai") {
-													saveDictationProvider(dictationProvider);
-												}
-											}}
-												className="rounded-md border border-border bg-card px-2 py-1 text-sm text-foreground"
-											>
-												<option value="deepgram">Deepgram</option>
-												<option value="openai">OpenAI API</option>
-											</select>
-										</SettingsRow>
-									</SettingsGroup>
 								</SettingsSection>
 							)}
 							{active === "keys" && (
