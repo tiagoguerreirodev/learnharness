@@ -317,7 +317,7 @@ export function Chat({
 	// (core/view.ts projectView); sends are ONE explicit input event each
 	// ({chatId, input} — the stash indirection died with the SDK), and the
 	// turn stream is the VERBATIM AgentEvent passthrough the server emits.
-	const { canonicalMessages, reconciliation, reconcile, pluginQuestionAvailability, pluginQuestionDraft, pluginProblemAvailability, pluginProblemDraft, dismissPluginQuestion, readRecord, readStats, messages, nativeMessages, hasConfirmedConversation, contextTokens, send, continueIfOwed, steer, steerQueue, submitAnswer, dismissQuestion, dismissProblem, questionDraft, saveQuestionDraft, status, evaluating, error, stop, clearError, resumeStream, setReattachSettled } =
+	const { canonicalMessages, reconciliation, reconcile, pluginQuestionAvailability, pluginQuestionDraft, pluginProblemAvailability, pluginProblemDraft, dismissPluginQuestion, readRecord, readStats, messages, activeMarkdownPartId, nativeMessages, hasConfirmedConversation, contextTokens, send, continueIfOwed, steer, steerQueue, submitAnswer, dismissQuestion, dismissProblem, questionDraft, saveQuestionDraft, status, evaluating, error, stop, clearError, resumeStream, setReattachSettled } =
 		useChatSession({ chatId, initialMessages, initialError, initiallyInFlight });
 
 	const controller = useOptionalInteractionLayers();
@@ -1923,6 +1923,7 @@ export function Chat({
 												const pi = start + offset;
 												if (part.pluginProblem) return <ProblemCard key={pi} part={{ ...part, state: part.state ?? "input-available", toolCallId: part.toolCallId ?? "" }} />;
 												if (part.pluginQuestion) return <PluginQuestionPart key={pi} part={part} chatId={chatId} />;
+												const streamingMarkdown = part.id !== undefined && part.id === activeMarkdownPartId;
 												// The step boundary where teaching begins (round 8): when
 												// the teach flip happens in a LATER step, its PhaseDivider
 												// replaces this boundary's plain hairline.
@@ -1956,7 +1957,7 @@ export function Chat({
 														const anchor = sourceId && sourceTextParts.get(sourceId) === part.id ? messageAnchorId(sourceId) : undefined;
 														return (
 															<div key={part.id || pi} id={anchor} data-source-message-id={sourceId ?? undefined} className="lh-source-passage">
-																<MessageResponse className="lh-measure lh-breakout">{part.text}</MessageResponse>
+																<MessageResponse className="lh-measure lh-breakout" streaming={streamingMarkdown}>{part.text}</MessageResponse>
 															</div>
 														);
 													}
@@ -1968,7 +1969,7 @@ export function Chat({
 															texts.push(m.parts[groupEnd]?.text ?? "");
 															groupEnd++;
 														}
-														const isStreaming = status === "streaming" && mi === messages.length - 1 && groupEnd === m.parts.length;
+														const isStreaming = activeMarkdownPartId !== undefined && m.parts.slice(pi, groupEnd).some((p) => p.id === activeMarkdownPartId);
 														return (
 															<Reasoning key={pi} stateKey={part.id ?? `reasoning-${pi}`} isStreaming={isStreaming} className="lh-measure lh-breakout mb-2">
 																<ReasoningTrigger />
