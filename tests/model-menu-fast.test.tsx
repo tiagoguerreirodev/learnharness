@@ -11,6 +11,7 @@ import { AgentSection } from "../components/settings/agent-section.tsx";
 import { SetupDialog } from "../components/setup-dialog.tsx";
 import { StatsBar } from "../components/stats-bar.tsx";
 import { PluginModelPicker } from "../components/plugin-model-picker.tsx";
+import { notifySettingsSaved } from "../components/settings-signal.ts";
 import type { ChatSettings, ModelCatalogEntry, ModelCatalogResponse, ModelsSettings } from "../src/core/index.ts";
 
 const dom = parseHTML("<html><body></body></html>");
@@ -72,6 +73,7 @@ function installFetch(opts: { models?: ModelCatalogResponse; session?: ChatSetti
 		if (path === "/api/models") return Response.json(opts.models ?? catalog());
 		if (path === "/api/settings") return Response.json({ settings: { models: opts.globals } });
 		if (path === "/api/chats/fixture") return Response.json({ settings: opts.session });
+		if (path === "/api/chats/fixture/settings" && (init?.method ?? "GET") === "GET") return Response.json({ settings: opts.session });
 		if (path === "/api/chats/fixture/settings") { const next = JSON.parse(String(init?.body)); chatWrites.push(next); return Response.json({ settings: next }); }
 		if (path === "/api/settings/models") { const next = JSON.parse(String(init?.body)); modelWrites.push(next); opts.globals = next; return Response.json({ settings: { models: next } }); }
 		if (path === "/api/keys") return Response.json({ providers: [], keys: [] });
@@ -85,6 +87,8 @@ function installFetch(opts: { models?: ModelCatalogResponse; session?: ChatSetti
 afterEach(async () => {
 	await act(async () => root?.unmount()); host?.remove(); root = undefined; host = undefined;
 	globalThis.fetch = originalFetch;
+	// The shared catalog outlives readers; drop it so each test reads its own fixture.
+	notifySettingsSaved("keys");
 });
 
 test("plugin selectors omit unsupported Fast rows without mutating the shared catalog", async () => {

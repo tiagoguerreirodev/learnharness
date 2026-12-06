@@ -120,16 +120,23 @@ test("desktop catalog GET settles repeated discovery failures, preserves status 
 			// Even with a discovery error, the public plugin catalog remains unchanged in shape.
 			assert.deepEqual((await plugin.catalog()).providers.find((p) => p.id === "chatgpt"), { id: "chatgpt", envVar: "", keyPresent: true });
 		}
-		// The HTTP POST snapshot shares the UI projection; it must not run another account discovery.
+		// The HTTP POST snapshot shares the UI projection. Fork behavior: with ChatGPT
+		// connected, the manual refresh also checks pi.dev's OpenAI shard, then re-syncs
+		// the account catalog once (a normal, notifying discovery read).
 		delete process.env.OPENAI_API_KEY;
+		globalThis.fetch = async (input) => {
+			assert.equal(String(input), "https://pi.dev/api/models/providers/openai?types=chat");
+			return new Response(null, { status: 404 });
+		};
 		const post = await POST(); assert.equal(post.status, 200);
+		globalThis.fetch = async () => { throw new Error("Unexpected external fetch"); };
 		assert.equal(provider((await post.json()).catalog).catalogError, chatGPTStatus().catalogError);
 		discoveryFailed = false;
 		const recovered = await get();
 		assert.equal(provider(recovered).catalogError, undefined);
 		assert.equal(chatGPTStatus().catalogError, null);
 		assert.deepEqual(recovered.models.filter((m) => m.provider === "chatgpt"), healthy.models.filter((m) => m.provider === "chatgpt"));
-		assert.deepEqual(reads, [false, false, false, false]);
+		assert.deepEqual(reads, [false, false, false, true, false]);
 		assert.deepEqual(pushes, reads, "status must still reach the server, but must not recursively invalidate the renderer's GET");
 		discoveryFailed = true;
 		await refreshConnectionCatalog("chatgpt");
