@@ -266,7 +266,7 @@ export function SetupDialog(props: SetupDialogProps) {
 
 function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 	const controller = useInteractionLayers();
-	const { catalog, failed, refresh } = useModelCatalog();
+	const { catalog, failed, refresh } = useModelCatalog(true);
 	const catalogFailure = failed
 		? MODEL_CATALOG_LOAD_ERROR
 		: catalog?.providers.find((provider) => provider.catalogError)?.catalogError;

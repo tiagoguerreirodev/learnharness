@@ -20,6 +20,8 @@ import { activeProblemOf, danglingQuestionOf } from "../core/native-messages.ts"
 import { phaseAt3Lh } from "../core/phases.ts";
 import { removeLeftoverTemps, writeFileAtomicSync } from "./atomic-write.ts";
 
+const summaries = new Map<string, { stamp: string; summary: ChatSummary }>();
+
 function chatFile(id: string): string {
 	if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error(`Invalid chat id: ${id}`);
 	return path.join(/* turbopackIgnore: true */ PATHS.chats, `${id}.json`);
@@ -52,16 +54,35 @@ function createChat(title: string, kind?: "practice"): ChatRecord {
 	return { ...record, version: CURRENT_CHAT_VERSION }; // the in-memory twin of what landed on disk
 }
 
-interface CachedChatSummary {
-	mtimeMs: number;
-	size: number;
-	summary: ChatSummary;
+/** THE WRITE CHOKE POINT (schema-versioning wave, owner 2026-10-10): every
+ *  record persist goes through here and carries the CURRENT version stamp —
+ *  lazy migration means existing files only get stamped on their next write.
+ *  A future-version guard lives on the read side (getChat). */
+function writeChat(record: ChatRecord): void {
+	summaries.delete(record.id);
+	writeFileAtomicSync(chatFile(record.id), JSON.stringify({ ...record, version: CURRENT_CHAT_VERSION }, null, "\t"), { allowInPlaceFallback: true });
 }
 
-const summaryCache = new Map<string, CachedChatSummary>();
+function getChat(id: string): ChatRecord | null {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ chatFile(id), "utf-8"));
+	} catch {
+		return null;
+	}
+	// Honest refusal (owner ruling 2026-10-10): a record stamped NEWER than
+	// this build (the downgrade scenario) reads as absent, never misparsed —
+	// the next read-modify-write must not rewrite what it doesn't understand.
+	if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+	const v = (parsed as { version?: unknown }).version;
+	if (typeof v === "number" && v > CURRENT_CHAT_VERSION) {
+		console.error(`[chat ${id}] record stamped with schema version ${v} > ${CURRENT_CHAT_VERSION} — this app build is older; refusing to read it`);
+		return null;
+	}
+	return parsed as ChatRecord;
+}
 
-function projectChatSummary(record: ChatRecord): ChatSummary | null {
-	const { messages, tree: _tree, turns: _turns, extractions: _extractions, imageSnapshots: _imageSnapshots, sideChats: _sideChats, ...summary } = record;
+function projectSummary({ messages, tree, turns, extractions, imageSnapshots: _imageSnapshots, sideChats: _sideChats, ...summary }: ChatRecord): ChatSummary | null {
 	// Per-record isolation (Wave B): a record whose messages fail the
 	// projection (e.g. pre-Wave-B UIMessage-format scratch — the
 	// zero-back-compat wipe makes these "corrupt") must not blank the
@@ -95,78 +116,43 @@ function projectChatSummary(record: ChatRecord): ChatSummary | null {
 	}
 }
 
-/** THE WRITE CHOKE POINT (schema-versioning wave, owner 2026-10-10): every
- *  record persist goes through here and carries the CURRENT version stamp —
- *  lazy migration means existing files only get stamped on their next write.
- *  A future-version guard lives on the read side (getChat). */
-function writeChat(record: ChatRecord): void {
-	const file = chatFile(record.id);
-	writeFileAtomicSync(file, JSON.stringify({ ...record, version: CURRENT_CHAT_VERSION }, null, "\t"), { allowInPlaceFallback: true });
-	summaryCache.delete(file);
+function fileStamp(file: string): string | undefined {
+	try {
+		const stat = fs.statSync(/* turbopackIgnore: true */ file, { bigint: true, throwIfNoEntry: false });
+		if (stat?.isFile()) return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}:${stat.mode}`;
+	} catch {
+		// A file can disappear or become unreadable while the list is loading.
+	}
+	return undefined;
 }
 
-function getChat(id: string): ChatRecord | null {
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ chatFile(id), "utf-8"));
-	} catch {
-		return null;
-	}
-	// Honest refusal (owner ruling 2026-10-10): a record stamped NEWER than
-	// this build (the downgrade scenario) reads as absent, never misparsed —
-	// the next read-modify-write must not rewrite what it doesn't understand.
-	const v = (parsed as { version?: unknown }).version;
-	if (typeof v === "number" && v > CURRENT_CHAT_VERSION) {
-		console.error(`[chat ${id}] record stamped with schema version ${v} > ${CURRENT_CHAT_VERSION} — this app build is older; refusing to read it`);
-		return null;
-	}
-	return parsed as ChatRecord;
+function readSummary(id: string): ChatSummary | null {
+	if (!/^[A-Za-z0-9_-]+$/.test(id)) return null;
+	const file = chatFile(id);
+	const stamp = fileStamp(file);
+	const cached = summaries.get(id);
+	if (stamp && cached?.stamp === stamp) return cached.summary;
+	summaries.delete(id);
+	if (!stamp) return null;
+	const record = getChat(id);
+	if (!record) return null;
+	const summary = projectSummary(record);
+	// An external writer may have replaced or edited the file since the
+	// first stat. Cache only a read bracketed by the same file metadata.
+	if (summary && stamp === fileStamp(file)) summaries.set(id, { stamp, summary });
+	return summary;
 }
 
 function listChats(): ChatSummary[] {
 	try {
 		fs.mkdirSync(PATHS.chats, { recursive: true });
-		const entries = fs.readdirSync(/* turbopackIgnore: true */ PATHS.chats).filter((f) => f.endsWith(".json"));
-		const seen = new Set<string>();
-		const summaries: ChatSummary[] = [];
-		for (const f of entries) {
-			const id = f.slice(0, -5);
-			let file: string;
-			try {
-				file = chatFile(id);
-			} catch {
-				continue;
-			}
-			seen.add(file);
-			let stat: fs.Stats;
-			try {
-				stat = fs.statSync(/* turbopackIgnore: true */ file);
-			} catch {
-				summaryCache.delete(file);
-				continue;
-			}
-			const cached = summaryCache.get(file);
-			if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
-				summaries.push({ ...cached.summary });
-				continue;
-			}
-			const record = getChat(id);
-			if (!record) {
-				summaryCache.delete(file);
-				continue;
-			}
-			const summary = projectChatSummary(record);
-			if (!summary) {
-				summaryCache.delete(file);
-				continue;
-			}
-			summaryCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, summary });
-			summaries.push({ ...summary });
-		}
-		for (const key of summaryCache.keys()) {
-			if (!seen.has(key)) summaryCache.delete(key);
-		}
-		return summaries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+		const ids = new Set(fs.readdirSync(/* turbopackIgnore: true */ PATHS.chats)
+			.filter((name) => name.endsWith(".json"))
+			.map((name) => name.slice(0, -5)));
+		for (const id of summaries.keys()) if (!ids.has(id)) summaries.delete(id);
+		const result = [...ids].map(readSummary).filter((summary) => summary !== null);
+		result.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+		return structuredClone(result); // callers get their own summaries, including nested settings
 	} catch {
 		return [];
 	}
@@ -254,10 +240,10 @@ function renameChat(id: string, title: string): ChatRecord {
  *  into a 404. The record's graph traces and jobs are the route's
  *  choreography (core/graph-deletion.ts), not the store's. */
 function deleteChat(id: string): boolean {
+	summaries.delete(id);
 	try {
 		const file = chatFile(id);
 		fs.unlinkSync(file);
-		summaryCache.delete(file);
 		removeLeftoverTemps(file);
 		emit("chats-changed", {}); // only a real removal — the present-entry law
 		return true;

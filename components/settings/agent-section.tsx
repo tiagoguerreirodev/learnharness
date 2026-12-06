@@ -423,7 +423,7 @@ export function AgentSection({
 	) => {
 		return onSectionEdit ? onSectionEdit(edit, confirms) : onSectionChange(edit(latestAgent.current), confirms);
 	};
-	const { catalog: body, failed: catalogFailed, refresh: refreshCatalog } = useModelCatalog();
+	const { catalog: body, failed: catalogFailed, refresh: refreshCatalog } = useModelCatalog(true);
 	const catalog = body?.models;
 	const slots = body?.slots;
 	/** The live search state (/api/search) — the row's reason line. */
