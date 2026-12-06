@@ -128,8 +128,8 @@ function updateJob(id: string, patch: JobPatch): JobRecord | null {
 	return next;
 }
 
-/** All jobs for a chat, newest activity first. */
-function listJobs(chatId: string): JobRecord[] {
+/** All jobs, optionally scoped to one chat, newest activity first. */
+function listJobs(chatId?: string): JobRecord[] {
 	try {
 		fs.mkdirSync(JOBS_DIR, { recursive: true });
 		const entries = fs.readdirSync(/* turbopackIgnore: true */ JOBS_DIR).filter((f) => f.endsWith(".json"));
@@ -145,7 +145,8 @@ function listJobs(chatId: string): JobRecord[] {
 			}
 			seen.add(file);
 			const record = readJobCached(id);
-			if (record && record.chatId === chatId) matches.push(cloneJob(record));
+			if (record && typeof record.chatId === "string" && typeof record.updatedAt === "string"
+				&& (chatId === undefined || record.chatId === chatId)) matches.push(cloneJob(record));
 		}
 		for (const key of jobCache.keys()) {
 			if (!seen.has(key)) jobCache.delete(key);
