@@ -18,7 +18,7 @@ The custom app bar remains on all platforms. macOS has left traffic lights/syste
 
 ## Build pipeline
 
-Build **on each target OS**. Next traces native binaries for its build machine; a macOS standalone tree is not a Windows/Linux payload.
+Build **on each target OS**. Next traces native binaries for its build machine; a macOS standalone tree is not a Windows/Linux payload. The one exception is Windows from Linux/WSL, below.
 
 1. `npm ci`
 2. Run native renderer/browser-service tests in Electron's Node:
@@ -48,6 +48,10 @@ For Windows/Linux, perform steps 1–6 on that OS, then:
 npx electron-builder --win --x64 --publish never    # Windows
 npx electron-builder --linux --x64 --publish never # Linux
 ```
+
+### Windows from Linux or WSL
+
+`npm run desktop:win` can also run on Linux/WSL. After `smoke-server.mjs`, [`scripts/cross-win-natives.mjs`](../scripts/cross-win-natives.mjs) replaces every Linux-only package in `.next/standalone/node_modules` with its parent's `win32-x64` optional dependency, at the exact version and integrity in `package-lock.json` (today: sherpa-onnx, `@napi-rs/canvas`, `@resvg/resvg-js` and sharp). It refuses a Linux package without a Windows counterpart, an integrity mismatch, a Linux binary left in the payload, or a broken external link. It then loads every replaced addon under **Wine** with the Windows Electron that ships (`ELECTRON_RUN_AS_NODE`), so Wine is required. On Windows the step does nothing. The Linux smoke checks before it still run against the Linux natives; Windows behavior beyond loading the addons is not exercised.
 
 ## CI and release modes
 
