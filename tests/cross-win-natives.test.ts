@@ -4,18 +4,15 @@ import { checkDownloaded, excludesPlatform, planWindowsNatives } from "../script
 
 type LockEntry = { version?: string; integrity?: string; os?: string[]; cpu?: string[]; optionalDependencies?: Record<string, string> };
 
-/** A lockfile shaped like this repo's for the four native parents. */
+/** A lockfile shaped like this repo's for the three native parents. */
 function lock(extra: Record<string, LockEntry> = {}) {
 	const pin = (version: string, osName: string, cpu: string): LockEntry => ({ version, integrity: `sha512-${osName}-${cpu}-${version}`, os: [osName], cpu: [cpu] });
 	const packages: Record<string, LockEntry> = {
 		"": {},
-		"node_modules/sherpa-onnx-node": { version: "2.0.1", optionalDependencies: { "sherpa-onnx-linux-x64": "2.0.1", "sherpa-onnx-win-x64": "2.0.1", "sherpa-onnx-win-arm64": "2.0.1" } },
-		"node_modules/sherpa-onnx-linux-x64": pin("2.0.1", "linux", "x64"),
-		"node_modules/sherpa-onnx-win-x64": pin("2.0.1", "win32", "x64"),
-		"node_modules/sherpa-onnx-win-arm64": pin("2.0.1", "win32", "arm64"),
-		"node_modules/@napi-rs/canvas": { version: "1.0.9", optionalDependencies: { "@napi-rs/canvas-linux-x64-gnu": "1.0.9", "@napi-rs/canvas-win32-x64-msvc": "1.0.9" } },
+		"node_modules/@napi-rs/canvas": { version: "1.0.9", optionalDependencies: { "@napi-rs/canvas-linux-x64-gnu": "1.0.9", "@napi-rs/canvas-win32-x64-msvc": "1.0.9", "@napi-rs/canvas-win32-arm64-msvc": "1.0.9" } },
 		"node_modules/@napi-rs/canvas-linux-x64-gnu": pin("1.0.9", "linux", "x64"),
 		"node_modules/@napi-rs/canvas-win32-x64-msvc": pin("1.0.9", "win32", "x64"),
+		"node_modules/@napi-rs/canvas-win32-arm64-msvc": pin("1.0.9", "win32", "arm64"),
 		"node_modules/@resvg/resvg-js": { version: "2.6.2", optionalDependencies: { "@resvg/resvg-js-linux-x64-gnu": "2.6.2", "@resvg/resvg-js-win32-x64-msvc": "2.6.2" } },
 		"node_modules/@resvg/resvg-js-linux-x64-gnu": pin("2.6.2", "linux", "x64"),
 		"node_modules/@resvg/resvg-js-win32-x64-msvc": pin("2.6.2", "win32", "x64"),
@@ -30,7 +27,6 @@ function lock(extra: Record<string, LockEntry> = {}) {
 
 const payload = [
 	{ name: "next" },
-	{ name: "sherpa-onnx-node" }, { name: "sherpa-onnx-linux-x64", os: ["linux"] },
 	{ name: "@napi-rs/canvas" }, { name: "@napi-rs/canvas-linux-x64-gnu", os: ["linux"] },
 	{ name: "@resvg/resvg-js" }, { name: "@resvg/resvg-js-linux-x64-gnu", os: ["linux"] },
 	{ name: "sharp" }, { name: "@img/sharp-linux-x64", os: ["linux"] }, { name: "@img/sharp-libvips-linux-x64", os: ["linux"] },
@@ -46,19 +42,19 @@ describe("cross-win-natives planning", () => {
 		assert.equal(excludesPlatform(["!darwin"]), false);
 	});
 
-	it("replaces the four Linux natives with their pinned win32-x64 packages", () => {
+	it("replaces the Linux natives with their pinned win32-x64 packages", () => {
 		const plan = planWindowsNatives(payload, lock());
 		assert.deepEqual(plan.remove, [
 			"@img/sharp-libvips-linux-x64", "@img/sharp-linux-x64", "@napi-rs/canvas-linux-x64-gnu",
-			"@resvg/resvg-js-linux-x64-gnu", "sherpa-onnx-linux-x64",
+			"@resvg/resvg-js-linux-x64-gnu",
 		]);
 		assert.deepEqual(plan.install.map((pkg) => `${pkg.name}@${pkg.version}`), [
 			"@img/sharp-win32-x64@0.35.5", "@napi-rs/canvas-win32-x64-msvc@1.0.9",
-			"@resvg/resvg-js-win32-x64-msvc@2.6.2", "sherpa-onnx-win-x64@2.0.1",
+			"@resvg/resvg-js-win32-x64-msvc@2.6.2",
 		]);
-		assert.equal(plan.install.find((pkg) => pkg.name === "sherpa-onnx-win-x64")?.integrity, "sha512-win32-x64-2.0.1");
+		assert.equal(plan.install.find((pkg) => pkg.name === "@napi-rs/canvas-win32-x64-msvc")?.integrity, "sha512-win32-x64-1.0.9");
 		assert.deepEqual(plan.parents.map((pkg) => `${pkg.name}@${pkg.version}`), [
-			"@napi-rs/canvas@1.0.9", "@resvg/resvg-js@2.6.2", "sharp@0.35.5", "sherpa-onnx-node@2.0.1",
+			"@napi-rs/canvas@1.0.9", "@resvg/resvg-js@2.6.2", "sharp@0.35.5",
 		], "npm refuses a direct install of another platform's package; the pinned parents bring them");
 	});
 
@@ -82,23 +78,23 @@ describe("cross-win-natives planning", () => {
 	});
 
 	it("fails when a Linux-only package has no platform-neutral parent in the payload", () => {
-		assert.throws(() => planWindowsNatives([{ name: "sherpa-onnx-linux-x64", os: ["linux"] }], lock()), /no platform-neutral package/);
+		assert.throws(() => planWindowsNatives([{ name: "@napi-rs/canvas-linux-x64-gnu", os: ["linux"] }], lock()), /no platform-neutral package/);
 	});
 
 	it("fails when the lockfile does not pin the Windows package", () => {
-		const unpinned = lock({ "node_modules/sherpa-onnx-win-x64": { version: "2.0.1", os: ["win32"], cpu: ["x64"] } });
-		assert.throws(() => planWindowsNatives(payload, unpinned), /no pinned version and integrity for sherpa-onnx-win-x64/);
+		const unpinned = lock({ "node_modules/@napi-rs/canvas-win32-x64-msvc": { version: "1.0.9", os: ["win32"], cpu: ["x64"] } });
+		assert.throws(() => planWindowsNatives(payload, unpinned), /no pinned version and integrity for @napi-rs\/canvas-win32-x64-msvc/);
 	});
 });
 
 describe("cross-win-natives download check", () => {
-	const wanted = [{ name: "sherpa-onnx-win-x64", version: "2.0.1", integrity: "sha512-good" }];
+	const wanted = [{ name: "@napi-rs/canvas-win32-x64-msvc", version: "1.0.9", integrity: "sha512-good" }];
 	it("accepts the pinned version and integrity", () => {
-		checkDownloaded(wanted, { packages: { "node_modules/sherpa-onnx-win-x64": { version: "2.0.1", integrity: "sha512-good" } } });
+		checkDownloaded(wanted, { packages: { "node_modules/@napi-rs/canvas-win32-x64-msvc": { version: "1.0.9", integrity: "sha512-good" } } });
 	});
 	it("refuses a missing package, another version, or another integrity", () => {
-		assert.throws(() => checkDownloaded(wanted, { packages: {} }), /did not install sherpa-onnx-win-x64/);
-		assert.throws(() => checkDownloaded(wanted, { packages: { "node_modules/sherpa-onnx-win-x64": { version: "2.0.2", integrity: "sha512-good" } } }), /got 2\.0\.2/);
-		assert.throws(() => checkDownloaded(wanted, { packages: { "node_modules/sherpa-onnx-win-x64": { version: "2.0.1", integrity: "sha512-evil" } } }), /does not match package-lock\.json/);
+		assert.throws(() => checkDownloaded(wanted, { packages: {} }), /did not install @napi-rs\/canvas-win32-x64-msvc/);
+		assert.throws(() => checkDownloaded(wanted, { packages: { "node_modules/@napi-rs/canvas-win32-x64-msvc": { version: "1.0.10", integrity: "sha512-good" } } }), /got 1\.0\.10/);
+		assert.throws(() => checkDownloaded(wanted, { packages: { "node_modules/@napi-rs/canvas-win32-x64-msvc": { version: "1.0.9", integrity: "sha512-evil" } } }), /does not match package-lock\.json/);
 	});
 });

@@ -11,7 +11,7 @@ async function fixture(mode: "select" | "text" = "select") {
 	const previous = new Map<string, PropertyDescriptor | undefined>();
 	let current!: Dictation;
 	let worklet!: Worklet;
-	let resolveUpload!: (response: Response) => void;
+	let socket: Socket | null = null;
 	const answers: QuestionAnswerData[] = [];
 	class Context {
 		sampleRate = 16_000;
@@ -19,6 +19,14 @@ async function fixture(mode: "select" | "text" = "select") {
 		destination = {};
 		audioWorklet = { addModule: async () => {} };
 		createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+	}
+	class Socket extends EventTarget {
+		static CONNECTING = 0;
+		static OPEN = 1;
+		readyState = Socket.CONNECTING;
+		constructor() { super(); socket = this; }
+		send() {}
+		close() { this.readyState = 3; }
 	}
 	class Worklet {
 		port = { onmessage: (_event: { data: unknown }) => {} };
@@ -29,15 +37,13 @@ async function fixture(mode: "select" | "text" = "select") {
 	for (const [key, value] of Object.entries({
 		React, window, document, CustomEvent: window.CustomEvent, Element: window.Element,
 		HTMLElement: window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true,
-		AudioContext: Context, AudioWorkletNode: Worklet,
+		AudioContext: Context, AudioWorkletNode: Worklet, WebSocket: Socket,
 		navigator: { userAgent: "", platform: "", mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) } },
 		fetch: async (url: string) => {
-			// On-device dictation: no Deepgram key and a ready model, so the
-			// transcript arrives only after the post-stop transcription request.
+			// Deepgram: the transcript arrives only after stop, when the socket
+			// delivers its last final and closes.
 			if (url === "/api/settings") return Response.json({ settings: { version: 1, dictation: { language: "en" } } });
-			if (url === "/api/stt/token") return Response.json({}, { status: 503 });
-			if (url === "/api/stt/local") return Response.json({ deepgramKey: false, model: { state: "ready", totalBytes: 670, id: "p", label: "Parakeet v3" } });
-			if (url === "/api/stt/local/transcribe") return new Promise<Response>((resolve) => { resolveUpload = resolve; });
+			if (url === "/api/stt/token") return Response.json({ token: "test-token" });
 			throw new Error(`Unexpected request ${url}`);
 		},
 	})) {
@@ -60,6 +66,8 @@ async function fixture(mode: "select" | "text" = "select") {
 		get current() { return current; },
 		async record() {
 			await act(async () => current.toggle());
+			assert.ok(socket, "the Deepgram socket opened");
+			act(() => { socket!.readyState = Socket.OPEN; socket!.dispatchEvent(new Event("open")); });
 			assert.equal(current.phase, "recording");
 			act(() => worklet.port.onmessage({ data: { type: "audio", buffer: new Int16Array([1]) } }));
 		},
@@ -67,8 +75,13 @@ async function fixture(mode: "select" | "text" = "select") {
 			await act(async () => document.querySelector("form")!.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
 		},
 		async resolve(text: string) {
-			assert.equal(typeof resolveUpload, "function", "the upload is pending");
-			await act(async () => resolveUpload(Response.json({ text })));
+			assert.ok(socket && socket.readyState === Socket.OPEN, "the transcript is pending");
+			await act(async () => {
+				socket!.dispatchEvent(Object.assign(new Event("message"), {
+					data: JSON.stringify({ type: "Results", is_final: true, channel: { alternatives: [{ transcript: text }] } }),
+				}));
+				socket!.dispatchEvent(Object.assign(new Event("close"), { code: 1000 }));
+			});
 		},
 		async removeQuestion() { await act(async () => root.render(<Harness showQuestion={false} />)); },
 		async cleanup() {
@@ -81,7 +94,7 @@ async function fixture(mode: "select" | "text" = "select") {
 	};
 }
 
-test("an upload submits the latest visible choice once with the dictated reasoning", async () => {
+test("a pending transcript submits the latest visible choice once with the dictated reasoning", async () => {
 	const f = await fixture();
 	try {
 		const radios = () => [...f.document.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
@@ -99,7 +112,7 @@ test("an upload submits the latest visible choice once with the dictated reasoni
 	} finally { await f.cleanup(); }
 });
 
-test("a removed question cannot submit when its pending upload completes", async () => {
+test("a removed question cannot submit when its pending transcript arrives", async () => {
 	const f = await fixture();
 	try {
 		await act(async () => f.document.querySelector<HTMLButtonElement>('[role="radio"]')!.click());
@@ -111,7 +124,7 @@ test("a removed question cannot submit when its pending upload completes", async
 	} finally { await f.cleanup(); }
 });
 
-test("a dictated text answer can replace text cleared during the upload", async () => {
+test("a dictated text answer can replace text cleared while the transcript is pending", async () => {
 	const f = await fixture("text");
 	try {
 		const editor = f.document.querySelector<HTMLElement>('[data-testid="answer-field"] [data-file-path-input]')!;

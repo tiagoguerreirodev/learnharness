@@ -2,9 +2,9 @@
  * cross-win-natives.mjs — make a Windows payload from a Linux/WSL build.
  *
  * `next build` traces native addons for the machine that runs it. Built in
- * WSL, .next/standalone carries Linux packages (sherpa-onnx-linux-x64,
- * @napi-rs/canvas-linux-x64-gnu, …); a Windows install then fails at first
- * use (sherpa: "Could not find sherpa-onnx-node"). On Windows this script
+ * WSL, .next/standalone carries Linux packages (@napi-rs/canvas-linux-x64-gnu,
+ * @img/sharp-linux-x64, …); a Windows install then fails when it first
+ * loads one. On Windows this script
  * does nothing. Elsewhere it runs between smoke-server.mjs and
  * electron-builder in `desktop:win`:
  *
@@ -162,7 +162,6 @@ function download(parents, wanted, scratch) {
 // Each probe exercises the addon, not just its loader. Names are the
 // platform-neutral parents, resolved from the payload like server code.
 const PROBES = {
-	"sherpa-onnx-node": `typeof require("sherpa-onnx-node").OfflineRecognizer === "function" ? "recognizer" : (() => { throw new Error("no OfflineRecognizer"); })()`,
 	"@napi-rs/canvas": `(() => { const c = require("@napi-rs/canvas").createCanvas(4, 4); c.getContext("2d").fillRect(0, 0, 2, 2); return c.toBuffer("image/png").length + " png bytes"; })()`,
 	"@resvg/resvg-js": `new (require("@resvg/resvg-js").Resvg)('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>').render().asPng().length + " png bytes"`,
 	sharp: `"libvips " + require("sharp").versions.vips`,
@@ -233,10 +232,6 @@ export async function crossWinNatives({ root = path.resolve(import.meta.dirname,
 		if (elf.length) throw new Error(`Linux binaries remain in the Windows payload:\n  ${elf.join("\n  ")}`);
 		const broken = brokenLinks(path.join(standalone, ".next", "node_modules"));
 		if (broken.length) throw new Error(`Broken external links in .next/node_modules: ${broken.join(", ")}`);
-		const sherpa = path.join(modules, "sherpa-onnx-win-x64");
-		if (fs.existsSync(path.join(modules, "sherpa-onnx-node")) && !fs.existsSync(path.join(sherpa, "sherpa-onnx.node"))) {
-			throw new Error("sherpa-onnx-win-x64/sherpa-onnx.node is missing from the payload");
-		}
 
 		await wineCheck(standalone, plan.parents.map((pkg) => pkg.name), scratch);
 	} finally {

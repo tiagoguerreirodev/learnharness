@@ -240,14 +240,6 @@ for (const source of ["none", "file", "env"] as const) test(`Language is below t
 	assert.equal(byTest("dictation-setup-hint").querySelector("a")!.href, "https://console.deepgram.com/");
 	assert.equal(byTest("dictation-setup-hint").querySelector("a")!.textContent, "Deepgram API key");
 	assert.equal(byTest("dictation-setup-hint").querySelectorAll("a").length, 1);
-	// Only Deepgram takes a language: without its key the row is hidden.
-	if (source === "none") {
-		assert.equal(rows[1]!.getAttribute("data-testid"), "dictation-setup-hint");
-		assert.equal(group.querySelector('[data-testid="row-dictation-language"]'), null);
-		await click(byTest("key-deepgram_api_key-row"));
-		assert.ok(byTest("key-deepgram_api_key-editor"));
-		return;
-	}
 	assert.equal(rows[1]!.getAttribute("data-testid"), "row-dictation-language");
 	assert.equal(rows[2]!.getAttribute("data-testid"), "dictation-setup-hint");
 	assert.match(rows[1]!.querySelector(".font-prose")!.className, /text-\(length:--lh-prose-size\)/);
