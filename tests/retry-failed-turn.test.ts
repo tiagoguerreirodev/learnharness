@@ -132,7 +132,8 @@ describe("failed-response Retry (issue #110)", () => {
 		const { engine, contexts, histories } = scripted([
 			() => fauxAssistantMessage([fauxToolCall("quiz", QUIZ_INPUT, { id: "call-1" })], { stopReason: "toolUse" }),
 			networkFailure,
-			() => fauxAssistantMessage([fauxText("Right — Mercury it is.")]),
+			// Poses the next question so the Retry's reaction owes no continuation.
+			() => fauxAssistantMessage([fauxText("Right — Mercury it is."), fauxToolCall("quiz", QUIZ_INPUT, { id: "call-2" })], { stopReason: "toolUse" }),
 		]);
 		const chat = createConfiguredChat("Test: retry after failed answer");
 		const answer = gradedAnswer();
@@ -616,6 +617,8 @@ describe("automatic continuation after an unresponsive answer reaction", () => {
 		const { engine, contexts, histories } = scripted([
 			pose(), () => fauxAssistantMessage(""), () => fauxAssistantMessage(""),
 			() => fauxAssistantMessage("Continuing from the saved answer."),
+			// The Retry's prose-only reaction owes the advance continuation.
+			nextCheck,
 		]);
 		const chat = createConfiguredChat("Test: repeated empty answer reaction");
 		await turn(engine, chat.id, { type: "text", text: "teach me the planets" });
@@ -635,7 +638,8 @@ describe("automatic continuation after an unresponsive answer reaction", () => {
 		assert.equal((await turn(engine, chat.id, { type: "retry" })).status, 200);
 		const after = chatStore.getChat(chat.id)!.messages;
 		assertPreserved(before, after);
-		assert.deepEqual(contexts.at(-1), ["user", "assistant", "toolResult"]);
+		// The Retry request (its prose reaction is then followed by one advance continuation).
+		assert.deepEqual(contexts.at(-2), ["user", "assistant", "toolResult"]);
 		assert.equal(after.filter((m) => m.role === "toolResult" && m.toolCallId === "call-1").length, 1);
 		assert.equal(after.filter((m) => m.role === "user").length, 1);
 		assert.equal(new SessionModel({ chatId: chat.id, initialMessages: after }).getState().error, null);
@@ -718,24 +722,71 @@ describe("automatic continuation after an unresponsive answer reaction", () => {
 		assert.equal(endsInFailedTurn(chatStore.getChat(chat.id)!.messages), false, "the learner already has the teaching");
 	});
 
-	it("prose without a question after a check answer does not continue", async () => {
-		const { engine, histories } = scripted([pose("check"), () => fauxAssistantMessage("Right: Mercury. That completes the lesson.")]);
-		const chat = createConfiguredChat("Test: check reaction may end in prose");
-		await turn(engine, chat.id, { type: "text", text: "teach me" });
+	it("prose without a question after a check answer gets one continuation that advances the lesson", async () => {
+		const { engine, histories } = scripted([
+			pose("check"),
+			() => fauxAssistantMessage("Right: Mercury. Remember: innermost first."),
+			nextCheck,
+		]);
+		const chat = createConfiguredChat("Test: check resolved without a next question");
+		await turn(engine, chat.id, { type: "text", text: "teach me the planets" });
+		const before = chatStore.getChat(chat.id)!.messages;
 		await turn(engine, chat.id, { type: "answer", toolCallId: "call-1", answer: gradedAnswer() });
-		assert.equal(histories.length, 2);
+		const saved = chatStore.getChat(chat.id)!;
+		assertPreserved(before, saved.messages);
+		assert.equal(histories.length, 3, "pose, prose-only reaction, one recovery request");
+		assert.match(histories[2]!, /your turn ended without posing anything next/);
+		assert.match(histories[2]!, /Only if the whole plan is genuinely covered, close the lesson without a question/);
+		assert.doesNotMatch(histories[2]!, /Your previous response was empty|without the step's check/);
+		assert.match(JSON.stringify(saved.messages), /innermost first/, "the reacting prose stays in the record");
+		assert.match(JSON.stringify(saved.messages.at(-1)), /call-2/);
+		assert.doesNotMatch(JSON.stringify(saved.messages), /without posing anything next/);
+		assert.equal(endsInFailedTurn(saved.messages), false);
 	});
 
-	it("send_to_user output counts as a reply, so its empty closing message is not recovered", async () => {
+	it("a second prose-only reaction after a check answer stands as the lesson's close, with no error", async () => {
+		const { engine, histories } = scripted([
+			pose("check"),
+			() => fauxAssistantMessage("Right: Mercury."),
+			() => fauxAssistantMessage("That covers the whole plan. Well done."),
+		]);
+		const chat = createConfiguredChat("Test: check prose twice");
+		await turn(engine, chat.id, { type: "text", text: "teach me" });
+		await turn(engine, chat.id, { type: "answer", toolCallId: "call-1", answer: gradedAnswer() });
+		const saved = chatStore.getChat(chat.id)!.messages;
+		assert.equal(histories.length, 3, "only one automatic continuation per answer");
+		assert.equal(endsInFailedTurn(saved), false);
+		assert.equal(isTurnRunning(chat.id), false);
+	});
+
+	it("prose without a question after an untyped ask_user_question answer also continues", async () => {
+		const ASK = { question: "Does this plan work for you?", options: [{ label: "Yes" }, { label: "Change it" }] };
+		const { engine, histories } = scripted([
+			() => fauxAssistantMessage([fauxToolCall("ask_user_question", ASK, { id: "ask-1" })], { stopReason: "toolUse" }),
+			() => fauxAssistantMessage("Great, let's begin."),
+			nextCheck,
+		]);
+		const chat = createConfiguredChat("Test: plan confirmed without teaching");
+		await turn(engine, chat.id, { type: "text", text: "teach me" });
+		await turn(engine, chat.id, { type: "answer", toolCallId: "ask-1", answer: { kind: "ask", questionText: ASK.question, dontKnow: false, answers: [{ index: 0, label: "Yes" }], answeredAt: new Date().toISOString() } });
+		assert.equal(histories.length, 3);
+		assert.match(histories[2]!, /your turn ended without posing anything next/);
+		assert.match(JSON.stringify(chatStore.getChat(chat.id)!.messages.at(-1)), /call-2/);
+	});
+
+	it("send_to_user output counts as a reply: its empty closing message advances the lesson, never the empty recovery", async () => {
 		const { engine, histories } = scripted([
 			pose(),
-			() => fauxAssistantMessage([fauxToolCall("send_to_user", { message: "Right: Mercury. That completes the lesson." }, { id: "say-1" })], { stopReason: "toolUse" }),
+			() => fauxAssistantMessage([fauxToolCall("send_to_user", { message: "Right: Mercury." }, { id: "say-1" })], { stopReason: "toolUse" }),
 			() => fauxAssistantMessage(""),
+			nextCheck,
 		], { models: [{ id: "claude-faux" }] });
 		const chat = createConfiguredChat("Test: Claude output channel");
 		await turn(engine, chat.id, { type: "text", text: "teach me" });
 		await turn(engine, chat.id, { type: "answer", toolCallId: "call-1", answer: gradedAnswer() });
-		assert.equal(histories.length, 3, "pose, send_to_user turn, empty closing message; no recovery");
+		assert.equal(histories.length, 4, "pose, send_to_user turn, empty closing message, one advance continuation");
+		assert.match(histories[3]!, /your turn ended without posing anything next/);
+		assert.doesNotMatch(histories[3]!, /Your previous response was empty/);
 		assert.equal(endsInFailedTurn(chatStore.getChat(chat.id)!.messages), false);
 	});
 

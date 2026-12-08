@@ -94,7 +94,12 @@ function defaultLesson(calls: string[][]): FauxResponseStep[] {
 		},
 		(context) => {
 			calls.push(context.messages.map((m) => JSON.stringify((m as { content: unknown }).content)));
-			return fauxAssistantMessage([fauxText("Right — Mercury it is.")]);
+			// The reaction poses the next question, as a lesson does, so it owes
+			// no automatic continuation (see answerReactionRecovery).
+			return fauxAssistantMessage(
+				[fauxText("Right — Mercury it is."), fauxToolCall("quiz", QUIZ_INPUT, { id: "call-2" })],
+				{ stopReason: "toolUse" },
+			);
 		},
 	];
 }
@@ -350,8 +355,8 @@ describe("teacher chat flow (scripted model)", () => {
 		const toolResultSent = calls[1]!.some((c) => c.includes("toolResult") || c.includes("Mercury"));
 		assert.ok(toolResultSent, "continuation prompt carries the tool result to the model");
 
-		// No pending question remains.
-		assert.equal(danglingQuestionOf(saved2.messages), null);
+		// The answered question is no longer pending; only the reaction's next one is.
+		assert.equal(danglingQuestionOf(saved2.messages)?.toolCallId, "call-2");
 	});
 
 	it("rejects unknown chats", async () => {

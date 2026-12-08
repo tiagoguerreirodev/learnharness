@@ -140,7 +140,9 @@ describe("reasoning option × side-request composition", () => {
 			chatStore.updateSideChats(f.chatId, () => internal ? [] : threads);
 			const prompt = Math.ceil(composeInstructions("teacher").length / 4);
 			const expectedRefusal = identity === "matching" && includeReasoning === true;
-			const expectedCalls = internal ? expectedRefusal ? 1 : 2 : expectedRefusal ? 0 : 1;
+			// A delivered prose reaction to the "check" answer owes one automatic
+			// advance continuation (answerReactionRecovery): one more call.
+			const expectedCalls = internal ? expectedRefusal ? 1 : 3 : expectedRefusal ? 0 : 2;
 			let reads = 0; let agent: ReturnType<typeof createTeacherAgent>;
 			const validations: Array<{ hasLearner: boolean; references: number; off: number; on: number }> = [];
 			const contexts: TranscriptContext[] = [];
@@ -472,11 +474,14 @@ describe("append-only main-request delivery", () => {
 		main.appendResponses([
 			(context) => { contexts.push(structuredClone(context)); return fauxAssistantMessage([fauxToolCall("offline_read", {}, { id: "read_1" })], { stopReason: "toolUse" }); },
 			(context) => { contexts.push(structuredClone(context)); return fauxAssistantMessage([fauxToolCall("offline_read", {}, { id: "read_2" })], { stopReason: "toolUse" }); },
+			(context) => { contexts.push(structuredClone(context)); return fauxAssistantMessage("The main turn is complete."); },
+			// That prose-only reaction to the "check" answer owes one advance
+			// continuation (answerReactionRecovery), which is now the LAST request.
 			async (context) => {
 				contexts.push(structuredClone(context));
 				const extra = await f.service.ask(f.chatId, { threadId: "side_explanation", text: "AFTER LAST REQUEST", quotes: [] });
 				lastReader = await seenPartial(extra);
-				return fauxAssistantMessage("The main turn is complete.");
+				return fauxAssistantMessage("Continuing the lesson.");
 			},
 		]);
 		const engine: PiEngine = { model: main.getModel(), streamFn: main.streamSimple };
@@ -495,7 +500,7 @@ describe("append-only main-request delivery", () => {
 				} },
 			} }), f.service);
 		assert.equal(response.status, 200); const turn = runningTurn(f.chatId); if (turn) await new Response(turn.subscribe()).text();
-		assert.equal(contexts.length, 3); assert.equal(toolCalls, 2);
+		assert.equal(contexts.length, 4, "three main requests plus the advance continuation"); assert.equal(toolCalls, 2);
 		assert.doesNotMatch(JSON.stringify(contexts[0]), /LATE COMPLETION|A follow-up during file reading/);
 		assert.match(JSON.stringify(contexts[1]), /LATE COMPLETION/); assert.match(JSON.stringify(contexts[1]), /A follow-up during file reading/);
 		assert.match(JSON.stringify(contexts[2]), /SECOND TAIL/);

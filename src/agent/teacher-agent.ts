@@ -321,6 +321,8 @@ const EMPTY_REACTION_REMINDER =
 	"The learner has answered the question. Your previous response was empty. Start the next turn now: respond to that answer and continue the lesson without waiting for another learner message.";
 const PREDICTION_CHECK_REMINDER =
 	"The learner answered your prediction and you resolved it, but your turn ended without the step's check. Continue now: finish teaching the step if anything is missing, then pose its check, without waiting for another learner message.";
+const ADVANCE_REMINDER =
+	"The learner answered your question and you reacted, but your turn ended without posing anything next, so the lesson is idle until they type. Continue now without waiting for another learner message: repair if their answer showed a gap, otherwise move to the next step — open it with its prediction, or teach it and pose its check. Only if the whole plan is genuinely covered, close the lesson without a question.";
 const EMPTY_TWICE_ERROR = "The model returned an empty response twice. Retry to continue from your saved answer.";
 
 /**
@@ -329,12 +331,17 @@ const EMPTY_TWICE_ERROR = "The model returned an empty response twice. Retry to 
  * learner, or (teacher, after a prediction) resolve it in prose and stop
  * without the step's check; either way the lesson idles until "go on".
  *
+ * The teacher also gets one continuation after reacting in prose to any
+ * other answer (a check, an untyped question such as the plan confirmation)
+ * without posing anything next: the stall behind the learner's repeated
+ * "go on" messages. Its reminder still lets a fully covered plan close.
+ *
  * Owed only when the run starts from a successful built-in question answer
  * in the prober or teacher. Practice, plugin questions and the Claude Code
  * engine (which drops system messages, so the reminder could not reach it)
  * keep the normal stop. At most one continuation per answer: a second empty
  * reaction becomes a failed turn with Retry; a second prose-only reaction
- * stands as teaching.
+ * stands as teaching (or as the lesson's close).
  */
 function answerReactionRecovery(kind: AgentKind, messages: readonly AgentMessage[], provider: string) {
 	const last = messages.at(-1);
@@ -342,7 +349,7 @@ function answerReactionRecovery(kind: AgentKind, messages: readonly AgentMessage
 		!(QUESTION_TOOLS as readonly string[]).includes(last.toolName) || !needsContinuation(messages as LhMessage[])) return undefined;
 	const afterPrediction = kind === "teacher" && answeredQuestionType(messages) === "predict";
 	let delivered = false;
-	let used: "empty" | "prediction" | undefined;
+	let used: "empty" | "prediction" | "advance" | undefined;
 	let reminder: string | undefined;
 	const terminal = (message: AgentMessage) => message.role === "assistant" && message.stopReason === "stop" && !message.content.some((block) => block.type === "toolCall");
 	return {
@@ -358,6 +365,7 @@ function answerReactionRecovery(kind: AgentKind, messages: readonly AgentMessage
 			if (used || signal?.aborted || !terminal(turn.message)) return undefined;
 			if (!delivered) { used = "empty"; reminder = EMPTY_REACTION_REMINDER; }
 			else if (afterPrediction) { used = "prediction"; reminder = PREDICTION_CHECK_REMINDER; }
+			else if (kind === "teacher") { used = "advance"; reminder = ADVANCE_REMINDER; }
 			else return undefined;
 			// Normal admission, usage and steering still apply; no learner input or tool replay.
 			requestCycle?.oweForegroundContinuation();
