@@ -64,7 +64,7 @@ export type Summarizer = (prompt: string, engine: PiEngine, signal?: AbortSignal
 /** The gate holds every turn of the chat while a summary runs, so the summary
  *  must be bounded: a stalled or very slow provider call fails the compaction
  *  (record untouched, gate released) instead of freezing the session. */
-export const COMPACTION_SUMMARY_TIMEOUT_MS = 4 * 60_000;
+export const COMPACTION_SUMMARY_TIMEOUT_MS = 6 * 60_000;
 
 /** Condensing a transcript does not need deep deliberation. At "max" a 100k-token
  *  span spent ~250 s in silent thinking before the first summary token (measured
