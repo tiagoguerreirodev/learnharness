@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { anyPracticeProblemOf, PRACTICE_PROBLEM_TOOL, activeProblemOccurrenceOf, activeProblemOf, needsContinuation, pendingProblemDismissalOf, practiceProblemForCall, type LhMessage } from "../src/core/native-messages.ts";
+import { anyPracticeProblemOf, PRACTICE_PROBLEM_TOOL, PRACTICE_CONCLUDE_TOOL, modelSolutionForConclude, problemInputForConclude, activeProblemOccurrenceOf, activeProblemOf, needsContinuation, pendingProblemDismissalOf, practiceProblemForCall, type LhMessage } from "../src/core/native-messages.ts";
 import { pluginProblemById, pluginProblemForCall, type PluginProblemSnapshot } from "../src/core/plugin-problems.ts";
 import { projectView } from "../src/core/view.ts";
 import { sideChatLessonDocument } from "../src/core/side-chat.ts";
+import { CONCLUDE_ACK_TEXT } from "../src/core/contracts/chat.ts";
 import { assistantIndexById } from "../src/core/message-index.ts";
 
 function counted(messages: LhMessage[]): { proxy: LhMessage[]; reads(): number } {
@@ -69,4 +70,20 @@ test("anyPracticeProblemOf recognises a native practice pose", () => {
   const posed = [...teachHistory(3), { id: "pose", role: "assistant", content: [{ type: "toolCall", id: "pp", name: PRACTICE_PROBLEM_TOOL, arguments: { statement: "s" } }], timestamp: 99 } as unknown as LhMessage];
   assert.equal(anyPracticeProblemOf(posed), true);
   assert.equal(anyPracticeProblemOf(teachHistory(3)), false);
+});
+
+test("projectView joins the pose's solution and input onto the conclude part", () => {
+  const args = { statement: "Show that...", mode: "recall", modelSolution: "sol" };
+  const h = [
+    { id: "pose", role: "assistant", content: [{ type: "toolCall", id: "p1", name: PRACTICE_PROBLEM_TOOL, arguments: args }], timestamp: 1 },
+    { id: "pose-ack", role: "toolResult", toolCallId: "p1", toolName: PRACTICE_PROBLEM_TOOL, content: [{ type: "text", text: "Problem posed" }], details: null, isError: false, timestamp: 2 },
+    { id: "end", role: "assistant", content: [{ type: "toolCall", id: "c1", name: PRACTICE_CONCLUDE_TOOL, arguments: { outcome: "solved" } }], timestamp: 3 },
+    { id: "end-ack", role: "toolResult", toolCallId: "c1", toolName: PRACTICE_CONCLUDE_TOOL, content: [{ type: "text", text: CONCLUDE_ACK_TEXT }], details: null, isError: false, timestamp: 4 },
+  ] as unknown as LhMessage[];
+  const part = projectView(h).flatMap(m => m.parts as unknown as { toolCallId?: string; reveal?: unknown; problemInput?: unknown }[]).find(p => p.toolCallId === "c1");
+  assert.ok(part, "conclude part is projected");
+  assert.equal(part.reveal, "sol");
+  assert.deepEqual(part.problemInput, args);
+  assert.equal(part.reveal, modelSolutionForConclude(h, "c1"));
+  assert.deepEqual(part.problemInput, problemInputForConclude(h, "c1"));
 });

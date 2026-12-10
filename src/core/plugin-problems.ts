@@ -239,6 +239,8 @@ export function pluginProblemById(messages: readonly LhMessage[], problemId: str
 }
 
 /** Associate only the actual result batch belonging to this physical call occurrence.
+ * `index`, when given, must be `assistantIndexById(messages)` built from this same
+ * `messages` array; an index from another array gives wrong results.
  * Pose ACKs persist in practice, so no second annotation/stream-ledger protocol is needed.
  */
 export function pluginProblemForCall(messages: readonly LhMessage[], occurrence: PluginQuestionOccurrence, index?: ReadonlyMap<string, number>): PluginProblemSnapshot | null {

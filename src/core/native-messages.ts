@@ -473,7 +473,9 @@ function cleanToolCallIds(messages: readonly LhMessage[]): Set<string> {
 	return ids;
 }
 
-/** Common practice pose recognition, independent of the currently enabled plugins. */
+/** Common practice pose recognition, independent of the currently enabled plugins.
+ * `index`, when given, must be `assistantIndexById(messages)` built from this same
+ * `messages` array; an index from another array gives wrong results. */
 export function practiceProblemForCall(messages: readonly LhMessage[], occurrence: PluginSubmissionOccurrence, index?: ReadonlyMap<string, number>): { input: unknown; pluginProblem?: PluginProblemSnapshot } | null {
 	const owner = (index
 		? messages[index.get(occurrence.messageId) ?? -1]
