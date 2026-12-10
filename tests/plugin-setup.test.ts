@@ -61,10 +61,11 @@ test("plugin setup stops at a failed locked install", () => {
 	});
 });
 
-test("contributor and CI entry points prepare plugins before typechecking or building", () => {
+test("contributor, desktop, and CI entry points prepare plugins before typechecking or building", () => {
 	const root = path.resolve(import.meta.dirname, "..");
 	const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 	assert.equal(pkg.scripts["plugins:setup"], "node scripts/setup-plugins.mjs");
+	assert.match(pkg.scripts["desktop:win"], /^npm ci && npm run plugins:setup && /);
 	for (const workflow of ["ci.yml", "release.yml"]) {
 		const source = readFileSync(path.join(root, ".github", "workflows", workflow), "utf8");
 		for (const section of source.split("- run: npm ci").slice(1)) {
