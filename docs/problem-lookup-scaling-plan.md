@@ -29,7 +29,7 @@
 
 ---
 
-### Tarefa 1: índice e varreduras em `native-messages` / `plugin-problems`
+### Task 1: índice e varreduras em `native-messages` / `plugin-problems`
 
 **Arquivos:**
 - Criar: `src/core/message-index.ts`
@@ -65,7 +65,7 @@
 - [ ] **Passo 5: commit**
   `perf(core): index assistant owners so problem scans stay linear`
 
-### Tarefa 2: projeção do transcript, side-chat e `Chat`
+### Task 2: projeção do transcript, side-chat e `Chat`
 
 **Arquivos:**
 - Modificar: `src/core/view.ts` (`projectView` :142; a chamada :262; o par :290-291)
@@ -96,7 +96,7 @@
 - [ ] **Passo 5: commit**
   `perf(view): reuse the owner index in projection, side chats and practice gates`
 
-### Tarefa 3: verificação completa e nova medição
+### Task 3: verificação completa e nova medição
 
 **Arquivos:** nenhum de produção. Os scripts de medição ficam no scratchpad.
 
