@@ -111,6 +111,7 @@ export * from "./plugins.ts";
 export { COMMUNITY_CREDIT_URL, COMMUNITY_SECURITY_URL, COMMUNITY_README_IMAGE_COUNT, communityListingReport, communityReadmeBase, communityReadmeImagePath, communitySource, type CommunityOffer, type CommunityReadme } from "./community-catalog.ts";
 export * from "./plugin-questions.ts";
 export * from "./plugin-problems.ts";
+export * from "./message-index.ts";
 export * from "./plugin-view-context.ts";
 export * from "./plugin-submissions.ts";
 export type * from "./plugin-ui.ts";

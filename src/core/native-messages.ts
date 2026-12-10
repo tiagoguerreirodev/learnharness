@@ -38,6 +38,7 @@ import type { AssistantMessage, ImageContent, Message, TextContent, ToolResultMe
 import type { PluginSubmissionImages, PluginSubmissionOccurrence } from "./plugin-submissions.ts";
 import { ImmutableReadCache } from "./immutable-data.ts";
 import { QUESTION_TOOLS, type PendingQuestion } from "./pending.ts";
+import { assistantIndexById } from "./message-index.ts";
 import { pluginProblemForCall, readPluginProblemSubmission, type PluginProblemSnapshot } from "./plugin-problems.ts";
 import { CLAUDE_CODE_PROVIDER } from "./contracts/claude-code.ts";
 import {
@@ -473,12 +474,14 @@ function cleanToolCallIds(messages: readonly LhMessage[]): Set<string> {
 }
 
 /** Common practice pose recognition, independent of the currently enabled plugins. */
-export function practiceProblemForCall(messages: readonly LhMessage[], occurrence: PluginSubmissionOccurrence): { input: unknown; pluginProblem?: PluginProblemSnapshot } | null {
-	const owner = messages.find(message => message.id === occurrence.messageId && message.role === "assistant") as (AssistantMessage & { id: string }) | undefined;
+export function practiceProblemForCall(messages: readonly LhMessage[], occurrence: PluginSubmissionOccurrence, index?: ReadonlyMap<string, number>): { input: unknown; pluginProblem?: PluginProblemSnapshot } | null {
+	const owner = (index
+		? messages[index.get(occurrence.messageId) ?? -1]
+		: messages.find(message => message.id === occurrence.messageId && message.role === "assistant")) as (AssistantMessage & { id: string }) | undefined;
 	const call = owner?.content[occurrence.contentIndex];
 	if (call?.type !== "toolCall" || call.id !== occurrence.toolCallId || call.name !== occurrence.toolName) return null;
 	if (call.name === PRACTICE_PROBLEM_TOOL) return { input: call.arguments };
-	const pluginProblem = pluginProblemForCall(messages, occurrence);
+	const pluginProblem = pluginProblemForCall(messages, occurrence, index);
 	return pluginProblem ? { input: pluginProblem.input, pluginProblem } : null;
 }
 
@@ -513,6 +516,7 @@ export function problemInputForConclude(
 	if (mi < 0) return undefined;
 	const concludeMessageIndex = mi;
 	const clean = cleanToolCallIds(messages);
+	const index = assistantIndexById(messages);
 	for (; mi >= 0; mi--) {
 		const m = messages[mi]!;
 		if ((m as { role?: string }).role !== "assistant") continue;
@@ -523,7 +527,7 @@ export function problemInputForConclude(
 		for (let bi = lastIndex; bi >= 0; bi--) {
 			const block = assistant.content[bi]!;
 			if (block.type !== "toolCall" || !clean.has(block.id)) continue;
-			const problem = practiceProblemForCall(messages, { messageId: m.id, contentIndex: bi, toolCallId: block.id, toolName: block.name });
+			const problem = practiceProblemForCall(messages, { messageId: m.id, contentIndex: bi, toolCallId: block.id, toolName: block.name }, index);
 			if (!problem) continue;
 			return (problem.input ?? undefined) as
 				| { statement?: unknown; mode?: unknown; target?: unknown; modelSolution?: unknown; reference?: unknown }
@@ -551,6 +555,7 @@ function activeProblemCallOf(messages: readonly LhMessage[]): { occurrence: Plug
 	// clean ack, a conclude frees on its clean ack; errored and dangling
 	// calls are skipped ("either it goes through or it doesn't").
 	const cleanCallIds = cleanToolCallIds(messages);
+	const index = assistantIndexById(messages);
 	for (let mi = messages.length - 1; mi >= 0; mi--) {
 		const m = messages[mi]!;
 		const role = (m as { role?: string }).role;
@@ -569,7 +574,7 @@ function activeProblemCallOf(messages: readonly LhMessage[]): { occurrence: Plug
 					continue; // errored/dangling conclude: the free never happened
 				}
 				const occurrence = { messageId: m.id, contentIndex: bi, toolCallId: block.id, toolName: block.name };
-				const problem = practiceProblemForCall(messages, occurrence);
+				const problem = practiceProblemForCall(messages, occurrence, index);
 				if (problem && cleanCallIds.has(block.id)) return { occurrence, ...problem };
 				// errored/dangling pose — it did not go through; keep scanning
 			}
@@ -585,6 +590,7 @@ function activeProblemCallOf(messages: readonly LhMessage[]): { occurrence: Plug
  *  conclude call from the end decides. */
 export function pendingProblemDismissalOf(messages: readonly LhMessage[]): string | null {
 	const cleanCallIds = cleanToolCallIds(messages);
+	const index = assistantIndexById(messages);
 	for (let mi = messages.length - 1; mi >= 0; mi--) {
 		const m = messages[mi]!;
 		const role = (m as { role?: string }).role;
@@ -606,7 +612,7 @@ export function pendingProblemDismissalOf(messages: readonly LhMessage[]): strin
 				}
 				if (block.type === "toolCall" && cleanCallIds.has(block.id) && practiceProblemForCall(messages, {
 					messageId: m.id, contentIndex: bi, toolCallId: block.id, toolName: block.name,
-				})) return null; // any CLEAN native/plugin pose supersedes it
+				}, index)) return null; // any CLEAN native/plugin pose supersedes it
 			}
 			continue;
 		}
@@ -1117,10 +1123,11 @@ export function needsContinuation(record: readonly LhMessage[]): boolean {
 	// question's placeholder this ack PERSISTS (the model reads its own
 	// "Problem posed" result later). Without this fold a reload after a
 	// pose would wake a phantom continuation turn.
+	const index = assistantIndexById(messages);
 	const posedProblem = results.some(
 		(m) => !m.isError && ((m.toolName === PRACTICE_PROBLEM_TOOL && m.details == null) ||
 			(content as AssistantMessage["content"]).some((call, contentIndex) => call.type === "toolCall" && call.id === m.toolCallId && call.name === m.toolName &&
-				!!pluginProblemForCall(messages, { messageId: owner.id, contentIndex, toolCallId: call.id, toolName: call.name }))),
+				!!pluginProblemForCall(messages, { messageId: owner.id, contentIndex, toolCallId: call.id, toolName: call.name }, index))),
 	);
 	if (posedProblem) return false;
 	const answered = new Set(results.map((m) => m.toolCallId));
