@@ -15,6 +15,8 @@
 - Ligações que cruzam o corte (ex.: a solução revelada de um conclude cujo problema ficou antes do corte, o chip do plano, a linha de fases) podem faltar na prévia e aparecem quando o histórico completo chega.
 - Medição base: o maior chat manda 6,7 MB na página; as últimas 60 mensagens dão ~0,3 MB.
 
+**Emenda (dono, 2026-12-10):** a prévia só vale quando o payload empacotado da view passa de ~2 MB (`PREVIEW_MIN_BYTES`, medido em caracteres do JSON serializado). Chats médios ficaram mais lentos por renderizar duas vezes: com a prévia, chats de 116/239 mensagens foram de ~170 ms / 0 long tasks para ~310–350 ms / 80–100 ms. Abaixo do limiar o chat abre completo, como antes.
+
 ## Restrições globais
 
 - `PREVIEW_TAIL_MESSAGES = 60`.

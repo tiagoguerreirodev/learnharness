@@ -67,7 +67,9 @@ export function previewTail(messages: readonly LhMessage[], size = PREVIEW_TAIL_
 	return { messages, complete: true };
 }
 
-// Below this packed size the double render of a preview costs more than it saves.
+// Below this serialized size the double render of a preview costs more than it saves.
+// Measured in JSON characters (UTF-16 code units), a cheap heuristic for the payload
+// size; the name keeps "BYTES" for the public constant.
 export const PREVIEW_MIN_BYTES = 2 * 1024 * 1024;
 
 // What a session opens with: the packed full history unless it is both long and heavy.
@@ -75,5 +77,16 @@ export function previewSessionView(messages: readonly LhMessage[]): { messages: 
 	const full = packSessionMessages(messages);
 	if (messages.length <= PREVIEW_TAIL_MESSAGES || JSON.stringify(full).length <= PREVIEW_MIN_BYTES) return { messages: full, complete: true };
 	const tail = previewTail(messages);
-	return { messages: packSessionMessages(tail.messages), complete: tail.complete };
+	// Packing is a per-message map, so the tail is a suffix of the packed history.
+	return { messages: full.slice(full.length - tail.messages.length), complete: tail.complete };
+}
+
+// The opening view of a chat page: a running turn, a compaction in flight or a ?prompt=
+// seed needs the whole record up front; otherwise long, heavy sessions open on a tail.
+export function chatOpeningView(
+	messages: readonly LhMessage[],
+	bypass: { inFlight: boolean; compacting: boolean; prompt?: string },
+): { messages: SessionViewMessage[]; complete: boolean } {
+	if (bypass.inFlight || bypass.compacting || bypass.prompt) return { messages: packSessionMessages(messages), complete: true };
+	return previewSessionView(messages);
 }

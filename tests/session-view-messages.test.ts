@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { LhMessage } from "../src/core/native-messages.ts";
-import { packSessionMessages, previewSessionView, previewTail, unpackSessionMessages } from "../src/core/session-view-messages.ts";
+import { chatOpeningView, PREVIEW_MIN_BYTES, packSessionMessages, previewSessionView, previewTail, unpackSessionMessages } from "../src/core/session-view-messages.ts";
 
 test("session transport shares matching images, keeps unmatched blocks, and leaves provider replay intact", () => {
 	const answer = { type: "image" as const, mimeType: "image/png", data: "first-image-bytes" };
@@ -85,3 +85,40 @@ test("previewSessionView keeps short histories whole even when heavy", () => {
 	assert.equal(view.complete, true);
 	assert.equal(view.messages.length, 60);
 });
+
+// A message whose padding makes the packed history serialize to exactly `chars` characters.
+const sized = (n: number, chars: number) => {
+	const messages = alternating(n);
+	const base = JSON.stringify(packSessionMessages(messages)).length;
+	(messages[5] as unknown as { content: unknown[] }).content = [{ type: "text", text: "x".repeat(chars - base - (JSON.stringify([{ type: "text", text: "" }]).length - 2)) }];
+	assert.equal(JSON.stringify(packSessionMessages(messages)).length, chars);
+	return messages;
+};
+
+test("previewSessionView: exactly PREVIEW_MIN_BYTES serialized characters stays complete", () => {
+	assert.equal(previewSessionView(sized(200, PREVIEW_MIN_BYTES)).complete, true);
+});
+
+test("previewSessionView: one character over PREVIEW_MIN_BYTES previews", () => {
+	assert.equal(previewSessionView(sized(200, PREVIEW_MIN_BYTES + 1)).complete, false);
+});
+
+test("previewSessionView: 61 heavy messages preview with a safe cut", () => {
+	const messages = Array.from({ length: 61 }, (_, i) => msg(i === 1 ? "assistant" : "toolResult", i));
+	(messages[5] as unknown as { content: unknown[] }).content = [{ type: "text", text: "x".repeat(PREVIEW_MIN_BYTES) }];
+	const view = previewSessionView(messages);
+	assert.equal(view.complete, false);
+	assert.equal(view.messages.length, 60);
+	assert.ok(["assistant", "user"].includes(view.messages[0]?.role ?? ""));
+});
+
+test("chatOpeningView previews an idle heavy chat", () => {
+	assert.equal(chatOpeningView(alternating(200, 5), { inFlight: false, compacting: false }).complete, false);
+});
+
+for (const bypass of [{ inFlight: true, compacting: false }, { inFlight: false, compacting: true }, { inFlight: false, compacting: false, prompt: "hello" }])
+	test(`chatOpeningView sends the whole record when ${JSON.stringify(bypass)}`, () => {
+		const view = chatOpeningView(alternating(200, 5), bypass);
+		assert.equal(view.complete, true);
+		assert.equal(view.messages.length, 200);
+	});

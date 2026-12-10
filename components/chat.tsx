@@ -505,7 +505,7 @@ export function Chat({
 				setupOpen: setupOpenRef.current,
 				pending: pendingRef.current !== null || pluginQuestion !== null,
 				problem: activeProblemRef.current !== null,
-				busy: busyRef.current,
+				busy: turnBusyRef.current,
 			});
 			if (target === "side-thread") closeSideThreadRef.current();
 			else if (target === "question") { pluginAbortTarget.current = pluginQuestion; setAbortAsk("question"); }
@@ -630,6 +630,11 @@ export function Chat({
 	const busy = localStream || turnInFlight || reconciliation !== "ready";
 	const busyRef = useRef(busy);
 	busyRef.current = busy;
+	// Busy with a real turn: the preview's "syncing" (or a failed full read) is not one,
+	// so it neither shows the composer as busy nor lets Esc offer an abort.
+	const turnBusy = busy && (historyAdopted || localStream || turnInFlight);
+	const turnBusyRef = useRef(turnBusy);
+	turnBusyRef.current = turnBusy;
 	// The attach handoff (stream-reattach wave): the moment a resumed
 	// stream takes over the rendering — the SDK left "ready", so
 	// submitted/streaming means chunks are flowing — localStream covers
@@ -2189,7 +2194,7 @@ export function Chat({
 							// abort channel kills it server-side; stop() alone would
 							// only detach our view. A tail preview is read-only, not busy:
 							// it shows a disabled send, never a Stop with nothing to stop.
-							busy={busy && (historyAdopted || localStream || turnInFlight)}
+							busy={turnBusy}
 							value={textRef.current}
 							pendingInput={pendingTextInput}
 							revision={composerDraftRevision}

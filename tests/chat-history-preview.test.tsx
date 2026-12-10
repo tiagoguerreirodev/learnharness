@@ -12,7 +12,8 @@ const user = (id: string, text: string, timestamp: number): LhMessage => ({ id, 
 const reply = (id: string, text: string, timestamp: number): LhMessage => ({ id, role: "assistant", api: "openai-completions", provider: "fixture", model: "fixture", timestamp, stopReason: "stop", usage, content: [{ type: "text", text }] } as LhMessage);
 const earlier = [user("u0", "Earlier question marker", 1), reply("a0", "Earlier reply marker", 2)];
 const shown = [user("u1", "Recent question marker", 3), reply("a1", "Recent reply marker", 4)];
-// The tail alone is not owed anything; with the full record the session ends on a fulfilled tool.
+// The session ends on a fulfilled tool: a continuation is owed. The test proves timing (none before
+// the full history is adopted, exactly one after), not that the decision reads the full base.
 const owedTail: LhMessage[] = [
 	user("u1", "Recent question marker", 3),
 	{ id: "a1", role: "assistant", api: "openai-completions", provider: "fixture", model: "fixture", timestamp: 4, stopReason: "toolUse", usage, content: [{ type: "text", text: "Recent reply marker" }, { type: "toolCall", id: "call1", name: "web_search", arguments: { query: "x" } }] } as LhMessage,
@@ -141,5 +142,30 @@ test("session find ignores its shortcut until the full history is adopted", asyn
 		m.release(); await m.settle();
 		await find();
 		assert.ok(m.fixture.document.querySelector('[role="search"]'), "find opens after adoption");
+	} finally { m.release(); await m.close(); }
+});
+
+test("Esc during the preview does not offer an abort", async () => {
+	const m = await mount(shown, [...earlier, ...shown], { historyComplete: false });
+	const esc = async () => { await act(async () => { window.dispatchEvent(new window.Event("lh:kbd-abort-turn")); }); };
+	try {
+		await m.settle();
+		await esc();
+		assert.ok(!m.text().includes("Abort this turn?"), "no abort dialog while syncing");
+		m.release(); await m.settle();
+		await esc();
+		assert.ok(!m.text().includes("Abort this turn?"), "no abort dialog after adoption with no turn");
+		assert.deepEqual(m.posts, []);
+	} finally { m.release(); await m.close(); }
+});
+
+test("Esc after a failed full read does not offer an abort", async () => {
+	const m = await mount(shown, [...earlier, ...shown], { historyComplete: false, status: 500 });
+	try {
+		m.release(); await m.settle();
+		assert.ok(m.text().includes("Could not sync the saved session"));
+		await act(async () => { window.dispatchEvent(new window.Event("lh:kbd-abort-turn")); });
+		assert.ok(!m.text().includes("Abort this turn?"));
+		assert.deepEqual(m.posts, []);
 	} finally { m.release(); await m.close(); }
 });

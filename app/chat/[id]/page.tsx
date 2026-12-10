@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Chat } from "@/components/chat";
-import { packSessionMessages, previewSessionView, resolveSettings, slotsConfigured } from "@/src/core";
+import { chatOpeningView, resolveSettings, slotsConfigured } from "@/src/core";
 import { compactionInFlight, getChat, isTurnRunning, readSettingsRecord, sessionCost, sessionCoverage, turnFailure } from "@/src/server";
 
 export const dynamic = "force-dynamic";
@@ -24,9 +24,7 @@ export default async function ChatPage({
 	const initiallyCompacting = compactionInFlight(chat.id);
 	// Long, heavy idle sessions open on a safe tail; the client fetches the rest. A
 	// running turn, a compaction or a ?prompt= seed needs the whole record up front.
-	const view = initiallyInFlight || initiallyCompacting || prompt
-		? { messages: packSessionMessages(chat.messages), complete: true }
-		: previewSessionView(chat.messages);
+	const view = chatOpeningView(chat.messages, { inFlight: initiallyInFlight, compacting: initiallyCompacting, prompt });
 	return (
 		<Chat
 			key={chat.id}
