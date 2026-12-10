@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { LhMessage } from "../src/core/native-messages.ts";
-import { packSessionMessages, unpackSessionMessages } from "../src/core/session-view-messages.ts";
+import { packSessionMessages, previewTail, unpackSessionMessages } from "../src/core/session-view-messages.ts";
 
 test("session transport shares matching images, keeps unmatched blocks, and leaves provider replay intact", () => {
 	const answer = { type: "image" as const, mimeType: "image/png", data: "first-image-bytes" };
@@ -22,4 +22,40 @@ test("session transport shares matching images, keeps unmatched blocks, and leav
 	]);
 	assert.ok(JSON.stringify(persisted).includes("provider-replay-only"));
 	assert.deepEqual(unpackSessionMessages([result]), [result]);
+});
+
+const msg = (role: string, i: number) => ({ id: `m${i}`, role, timestamp: i, content: [] }) as unknown as LhMessage;
+
+test("previewTail keeps short histories whole, by reference", () => {
+	const messages = Array.from({ length: 59 }, (_, i) => msg("user", i));
+	const tail = previewTail(messages);
+	assert.equal(tail.messages, messages);
+	assert.equal(tail.complete, true);
+});
+
+test("previewTail starts the tail on an assistant message", () => {
+	const messages = Array.from({ length: 200 }, (_, i) => msg(i % 2 ? "toolResult" : "assistant", i));
+	const tail = previewTail(messages);
+	assert.equal(tail.complete, false);
+	assert.equal(tail.messages[0]?.role, "assistant");
+	assert.ok(tail.messages.length >= 60);
+	assert.equal(tail.messages.at(-1), messages.at(-1));
+});
+
+test("previewTail never separates a tool batch from its assistant call", () => {
+	const messages = Array.from({ length: 200 }, (_, i) => msg("custom", i));
+	const start = 200 - 60 - 1;
+	messages[start] = msg("assistant", start);
+	for (let i = 1; i <= 3; i++) messages[start + i] = msg("toolResult", start + i);
+	const tail = previewTail(messages);
+	assert.equal(tail.messages[0], messages[start]);
+	assert.equal(tail.complete, false);
+});
+
+test("previewTail falls back to the full history when no safe start exists", () => {
+	const messages = [msg("user", 0), ...Array.from({ length: 99 }, (_, i) => msg(i % 2 ? "custom" : "toolResult", i + 1))];
+	// Only index 0 is safe, and it is at or before the cut: the tail would be the whole array.
+	const tail = previewTail(messages);
+	assert.equal(tail.messages, messages);
+	assert.equal(tail.complete, true);
 });

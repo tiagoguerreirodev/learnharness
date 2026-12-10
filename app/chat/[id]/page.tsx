@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Chat } from "@/components/chat";
-import { packSessionMessages, resolveSettings, slotsConfigured } from "@/src/core";
+import { packSessionMessages, previewTail, resolveSettings, slotsConfigured } from "@/src/core";
 import { compactionInFlight, getChat, isTurnRunning, readSettingsRecord, sessionCost, sessionCoverage, turnFailure } from "@/src/server";
 
 export const dynamic = "force-dynamic";
@@ -20,13 +20,21 @@ export default async function ChatPage({
 	// server's 503 stays the truth; this only decides whether the pill rides.
 	const record = readSettingsRecord();
 	const graph = chat.kind !== "practice" ? resolveSettings(record).graph : undefined;
+	const initiallyInFlight = isTurnRunning(chat.id);
+	const initiallyCompacting = compactionInFlight(chat.id);
+	// Long idle sessions open on a safe tail; the client fetches the rest. A running
+	// turn, a compaction or a ?prompt= seed needs the whole record up front.
+	const tail = initiallyInFlight || initiallyCompacting || prompt
+		? { messages: chat.messages, complete: true }
+		: previewTail(chat.messages);
 	return (
 		<Chat
 			key={chat.id}
 			chatId={chat.id}
 			title={chat.title}
 			kind={chat.kind ?? "teach"}
-			initialMessages={packSessionMessages(chat.messages)}
+			initialMessages={packSessionMessages(tail.messages)}
+			historyComplete={tail.complete}
 			initialStats={{ turns: chat.turns, pricing: sessionCost(chat) }}
 			initialError={turnFailure(chat.id)}
 			initialConfigured={slotsConfigured(record?.models)}
@@ -38,8 +46,8 @@ export default async function ChatPage({
 			initialPrompt={prompt}
 			// A teacher turn that outlived its client: the remounted view must
 			// attach (busy shimmer + poll), never resurrect the stale record.
-			initiallyInFlight={isTurnRunning(chat.id)}
-			initiallyCompacting={compactionInFlight(chat.id)}
+			initiallyInFlight={initiallyInFlight}
+			initiallyCompacting={initiallyCompacting}
 		/>
 	);
 }

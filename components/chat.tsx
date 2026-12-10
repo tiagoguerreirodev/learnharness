@@ -289,6 +289,8 @@ export function Chat({
 	chatId: string;
 	title: string;
 	initialMessages: SessionViewMessage[];
+	/** False when initialMessages is only the tail of a long session; absent = complete. */
+	historyComplete?: boolean;
 	initialStats?: SessionStatsSnapshot;
 	/** Memory-only settlement notice supplied on reopening. */
 	initialError?: string;

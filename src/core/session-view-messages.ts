@@ -52,3 +52,17 @@ export function unpackSessionMessages(messages: readonly SessionViewMessage[]): 
 		}) };
 	});
 }
+
+export const PREVIEW_TAIL_MESSAGES = 60;
+
+// The suffix a long session opens with. The cut starts at the latest assistant or
+// user message at or before `length - size`, so a tool call is never parted from
+// its results. Without such a cut (or when the tail would be everything) the
+// history is already complete.
+export function previewTail(messages: readonly LhMessage[], size = PREVIEW_TAIL_MESSAGES): { messages: readonly LhMessage[]; complete: boolean } {
+	for (let i = messages.length - size; i > 0; i--) {
+		const role = messages[i]?.role;
+		if (role === "assistant" || role === "user") return { messages: messages.slice(i), complete: false };
+	}
+	return { messages, complete: true };
+}
