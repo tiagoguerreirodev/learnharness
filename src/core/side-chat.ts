@@ -45,6 +45,7 @@ import { displayedOptionLetter, questionDisplayOptions, type QuestionAnswerData 
 import { QUESTION_TOOLS, toolQuestionKind } from "./pending.ts";
 import { parseQuestionInput } from "./tool-parts.ts";
 import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPluginQuestionCancellation } from "./plugin-questions.ts";
+import { assistantIndexById } from "./message-index.ts";
 import { pluginProblemForCall, readPluginProblemSubmission } from "./plugin-problems.ts";
 
 // ─── shared segment identity and main-agent history ──────────────────────────
@@ -483,9 +484,10 @@ export function sideChatLessonDocument(messages: readonly LhMessage[]): string {
 	}
 	const pluginQuestions = sidePluginQuestions(messages);
 	const pluginResults = new Map(pluginQuestions.flatMap(question => question.result ? [[question.result, question] as const] : []));
+	const owners = assistantIndexById(messages);
 	const pluginProblems = new Map(messages.flatMap((message, messageIndex) => message.role !== "assistant" ? [] : message.content.flatMap((block, contentIndex) => {
 		if (block.type !== "toolCall") return [];
-		const snapshot = pluginProblemForCall(messages, { messageId: message.id, contentIndex, toolCallId: block.id, toolName: block.name });
+		const snapshot = pluginProblemForCall(messages, { messageId: message.id, contentIndex, toolCallId: block.id, toolName: block.name }, owners);
 		if (!snapshot) return [];
 		const tail = messages.slice(messageIndex + 1);
 		const nextAssistant = tail.findIndex(result => result.role === "assistant");

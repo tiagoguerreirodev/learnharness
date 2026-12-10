@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activeProblemOccurrenceOf, activeProblemOf, needsContinuation, pendingProblemDismissalOf, practiceProblemForCall, type LhMessage } from "../src/core/native-messages.ts";
+import { anyPracticeProblemOf, PRACTICE_PROBLEM_TOOL, activeProblemOccurrenceOf, activeProblemOf, needsContinuation, pendingProblemDismissalOf, practiceProblemForCall, type LhMessage } from "../src/core/native-messages.ts";
 import { pluginProblemById, pluginProblemForCall, type PluginProblemSnapshot } from "../src/core/plugin-problems.ts";
+import { projectView } from "../src/core/view.ts";
+import { sideChatLessonDocument } from "../src/core/side-chat.ts";
 import { assistantIndexById } from "../src/core/message-index.ts";
 
 function counted(messages: LhMessage[]): { proxy: LhMessage[]; reads(): number } {
@@ -30,6 +32,9 @@ test("problem scans read each message a bounded number of times", () => {
     ["pendingProblemDismissalOf", h => pendingProblemDismissalOf(h), null],
     ["needsContinuation", h => needsContinuation(h), true, false],
     ["pluginProblemById", h => pluginProblemById(h, "missing"), null],
+    ["projectView", h => projectView(h).length, 1, 0],
+    ["sideChatLessonDocument", h => typeof sideChatLessonDocument(h), "string"],
+    ["anyPracticeProblemOf", h => anyPracticeProblemOf(h), false],
   ];
   for (const [name, scan, expected, emptyExpected = expected] of scans) {
     const c = counted(teachHistory(1000));
@@ -58,4 +63,10 @@ test("indexed lookups match unindexed lookups, including duplicate assistant ids
     if (pluginProblemForCall(h, occ)) posed++;
   }
   assert.ok(posed >= 1, "fixture must contain a valid pose");
+});
+
+test("anyPracticeProblemOf recognises a native practice pose", () => {
+  const posed = [...teachHistory(3), { id: "pose", role: "assistant", content: [{ type: "toolCall", id: "pp", name: PRACTICE_PROBLEM_TOOL, arguments: { statement: "s" } }], timestamp: 99 } as unknown as LhMessage];
+  assert.equal(anyPracticeProblemOf(posed), true);
+  assert.equal(anyPracticeProblemOf(teachHistory(3)), false);
 });

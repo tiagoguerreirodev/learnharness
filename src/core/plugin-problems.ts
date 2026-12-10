@@ -247,8 +247,8 @@ export function pluginProblemForCall(messages: readonly LhMessage[], occurrence:
   const owner = messages[mi] as { content: { type: string; id?: string; name?: string }[] };
   const call = owner.content[occurrence.contentIndex];
   if (call?.type !== "toolCall" || call.id !== occurrence.toolCallId || call.name !== occurrence.toolName) return null;
-  for (let index = mi + 1; index < messages.length; index++) {
-    const result = messages[index] as LhMessage & { toolCallId?: string; toolName?: string; isError?: boolean; details?: { pluginProblem?: unknown } };
+  for (let position = mi + 1; position < messages.length; position++) {
+    const result = messages[position] as LhMessage & { toolCallId?: string; toolName?: string; isError?: boolean; details?: { pluginProblem?: unknown } };
     if (result.role === "assistant") break;
     if (result.role === "toolResult" && result.toolCallId === call.id && result.toolName === call.name) {
       return result.isError ? null : readPluginProblemSnapshot(result.details?.pluginProblem);

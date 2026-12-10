@@ -485,6 +485,17 @@ export function practiceProblemForCall(messages: readonly LhMessage[], occurrenc
 	return pluginProblem ? { input: pluginProblem.input, pluginProblem } : null;
 }
 
+/** Whether any assistant tool call in the history is a practice pose (no
+ * clean-result filter), with the owner index built once for the whole scan. */
+export function anyPracticeProblemOf(messages: readonly LhMessage[]): boolean {
+	const index = assistantIndexById(messages);
+	return messages.some(
+		(m) => m.role === "assistant" && m.content.some(
+			(b, contentIndex) => b.type === "toolCall" && !!practiceProblemForCall(messages, { messageId: m.id, contentIndex, toolCallId: b.id, toolName: b.name }, index),
+		),
+	);
+}
+
 /** The conclusion reveals the solution committed by the newest clean pose
  * BEFORE this physical conclude call, never a later pose in the same batch.
  * Legacy conclude-only solutionReveal fallback remains owned by the card. */
