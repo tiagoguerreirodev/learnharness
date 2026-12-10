@@ -463,7 +463,9 @@ function SessionsSidebar() {
 	const prefetchChat = usePrefetchChatOnce((href) => void router.prefetch(href));
 	const openChat = (chat: ChatListItem) => {
 		setOpeningChatId(chat.id);
-		startOpeningChat(() => openChatFromRow({ id: chat.id, title: chat.title, pathname, setOpening, push: router.push }));
+		// Urgent, outside the navigation transition, so the title is committed
+		// before the loading fallback renders.
+		openChatFromRow({ id: chat.id, title: chat.title, pathname, setOpening, push: (href) => startOpeningChat(() => router.push(href)) });
 	};
 	const { open: openSettings } = useSettingsDialog();
 

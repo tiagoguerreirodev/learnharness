@@ -11,9 +11,10 @@ import { describe, it } from "node:test";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseHTML } from "linkedom";
-import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
+import { PathParamsContext, PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
 import { ChatSkeleton } from "../components/chat-skeleton.tsx";
-import { OpeningChatProvider, createPrefetchOnce, openChatFromRow, useOpeningChat } from "../components/opening-chat.tsx";
+import Loading from "../app/chat/[id]/loading.tsx";
+import { ClearOpeningChat, OpeningChatProvider, createPrefetchOnce, openChatFromRow, useOpeningChat } from "../components/opening-chat.tsx";
 import { SessionRow } from "../components/sidebar.tsx";
 import type { ChatListItem } from "../src/core/index.ts";
 
@@ -49,14 +50,53 @@ async function mountProvider(initialPath: string) {
 }
 
 describe("OpeningChatProvider", () => {
-	it("keeps the latest opening chat and clears it when the path reaches that chat", async () => {
+	it("keeps the latest opening chat through path changes until the chat page clears it", async () => {
 		const h = await mountProvider("/chat/z");
 		await act(async () => { h.get().setOpening({ id: "a", title: "A" }); });
 		await act(async () => { h.get().setOpening({ id: "b", title: "B" }); });
 		assert.equal(h.get().opening?.title, "B");
 		await h.render("/chat/b");
-		assert.equal(h.get().opening, null);
+		assert.equal(h.get().opening?.title, "B", "path already matches, title must survive for the skeleton");
 		await h.close();
+	});
+
+	it("ClearOpeningChat clears only its own chat", async () => {
+		const dom = parseHTML("<html><body><div id='root'></div></body></html>");
+		Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true });
+		const root = createRoot(dom.document.querySelector("#root") as unknown as Element);
+		let latest: Opening | undefined;
+		const Probe = () => { latest = useOpeningChat(); return null; };
+		const tree = (id: string | null) => <OpeningChatProvider><Probe />{id && <ClearOpeningChat id={id} />}</OpeningChatProvider>;
+		await act(async () => { root.render(tree(null)); });
+		await act(async () => { latest!.setOpening({ id: "a", title: "A" }); });
+		await act(async () => { root.render(tree("c")); });
+		assert.equal(latest!.opening?.id, "a");
+		await act(async () => { root.render(tree("a")); });
+		assert.equal(latest!.opening, null);
+		await act(async () => { root.unmount(); });
+	});
+});
+
+describe("chat loading route", () => {
+	async function renderLoading(routeId: string, opening: { id: string; title: string }) {
+		const dom = parseHTML("<html><body><div id='root'></div></body></html>");
+		Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true });
+		const root = createRoot(dom.document.querySelector("#root") as unknown as Element);
+		const Seed = () => { const { setOpening } = useOpeningChat(); React.useEffect(() => setOpening(opening), [setOpening]); return null; };
+		await act(async () => {
+			root.render(<PathnameContext.Provider value={`/chat/${routeId}`}><PathParamsContext.Provider value={{ id: routeId }}><OpeningChatProvider><Seed /><Loading /></OpeningChatProvider></PathParamsContext.Provider></PathnameContext.Provider>);
+		});
+		const html = dom.document.body.innerHTML;
+		await act(async () => { root.unmount(); });
+		return html;
+	}
+
+	it("shows the title when the path already equals the opening chat", async () => {
+		assert.match(await renderLoading("a", { id: "a", title: "Alpha" }), /Alpha/);
+	});
+
+	it("shows no title when the opening chat is not the route being loaded", async () => {
+		assert.doesNotMatch(await renderLoading("c", { id: "a", title: "Alpha" }), /Alpha/);
 	});
 });
 
