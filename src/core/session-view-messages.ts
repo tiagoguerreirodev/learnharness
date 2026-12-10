@@ -66,3 +66,14 @@ export function previewTail(messages: readonly LhMessage[], size = PREVIEW_TAIL_
 	}
 	return { messages, complete: true };
 }
+
+// Below this packed size the double render of a preview costs more than it saves.
+export const PREVIEW_MIN_BYTES = 2 * 1024 * 1024;
+
+// What a session opens with: the packed full history unless it is both long and heavy.
+export function previewSessionView(messages: readonly LhMessage[]): { messages: SessionViewMessage[]; complete: boolean } {
+	const full = packSessionMessages(messages);
+	if (messages.length <= PREVIEW_TAIL_MESSAGES || JSON.stringify(full).length <= PREVIEW_MIN_BYTES) return { messages: full, complete: true };
+	const tail = previewTail(messages);
+	return { messages: packSessionMessages(tail.messages), complete: tail.complete };
+}

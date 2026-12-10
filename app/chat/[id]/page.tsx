@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Chat } from "@/components/chat";
-import { packSessionMessages, previewTail, resolveSettings, slotsConfigured } from "@/src/core";
+import { packSessionMessages, previewSessionView, resolveSettings, slotsConfigured } from "@/src/core";
 import { compactionInFlight, getChat, isTurnRunning, readSettingsRecord, sessionCost, sessionCoverage, turnFailure } from "@/src/server";
 
 export const dynamic = "force-dynamic";
@@ -22,19 +22,19 @@ export default async function ChatPage({
 	const graph = chat.kind !== "practice" ? resolveSettings(record).graph : undefined;
 	const initiallyInFlight = isTurnRunning(chat.id);
 	const initiallyCompacting = compactionInFlight(chat.id);
-	// Long idle sessions open on a safe tail; the client fetches the rest. A running
-	// turn, a compaction or a ?prompt= seed needs the whole record up front.
-	const tail = initiallyInFlight || initiallyCompacting || prompt
-		? { messages: chat.messages, complete: true }
-		: previewTail(chat.messages);
+	// Long, heavy idle sessions open on a safe tail; the client fetches the rest. A
+	// running turn, a compaction or a ?prompt= seed needs the whole record up front.
+	const view = initiallyInFlight || initiallyCompacting || prompt
+		? { messages: packSessionMessages(chat.messages), complete: true }
+		: previewSessionView(chat.messages);
 	return (
 		<Chat
 			key={chat.id}
 			chatId={chat.id}
 			title={chat.title}
 			kind={chat.kind ?? "teach"}
-			initialMessages={packSessionMessages(tail.messages)}
-			historyComplete={tail.complete}
+			initialMessages={view.messages}
+			historyComplete={view.complete}
 			initialStats={{ turns: chat.turns, pricing: sessionCost(chat) }}
 			initialError={turnFailure(chat.id)}
 			initialConfigured={slotsConfigured(record?.models)}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { LhMessage } from "../src/core/native-messages.ts";
-import { packSessionMessages, previewTail, unpackSessionMessages } from "../src/core/session-view-messages.ts";
+import { packSessionMessages, previewSessionView, previewTail, unpackSessionMessages } from "../src/core/session-view-messages.ts";
 
 test("session transport shares matching images, keeps unmatched blocks, and leaves provider replay intact", () => {
 	const answer = { type: "image" as const, mimeType: "image/png", data: "first-image-bytes" };
@@ -58,4 +58,30 @@ test("previewTail falls back to the full history when no safe start exists", () 
 	const tail = previewTail(messages);
 	assert.equal(tail.messages, messages);
 	assert.equal(tail.complete, true);
+});
+
+const alternating = (n: number, bigAt?: number) => Array.from({ length: n }, (_, i) => {
+	const m = msg(i % 2 ? "toolResult" : "assistant", i) as unknown as { content: unknown[] };
+	if (i === bigAt) m.content = [{ type: "text", text: "x".repeat(2 * 1024 * 1024 + 1) }];
+	return m as unknown as LhMessage;
+});
+
+test("previewSessionView keeps light histories whole", () => {
+	const messages = alternating(200);
+	const view = previewSessionView(messages);
+	assert.equal(view.complete, true);
+	assert.equal(view.messages.length, 200);
+});
+
+test("previewSessionView cuts heavy long histories to a safe tail", () => {
+	const view = previewSessionView(alternating(200, 5));
+	assert.equal(view.complete, false);
+	assert.ok(view.messages.length >= 60 && view.messages.length < 200);
+	assert.ok(["assistant", "user"].includes(view.messages[0]?.role ?? ""));
+});
+
+test("previewSessionView keeps short histories whole even when heavy", () => {
+	const view = previewSessionView(alternating(60, 5));
+	assert.equal(view.complete, true);
+	assert.equal(view.messages.length, 60);
 });
