@@ -2,6 +2,7 @@
 import type { Static, TSchema } from "typebox";
 import type { PluginCleanup } from "./plugins.ts";
 import type { LhMessage } from "./native-messages.ts";
+import { assistantIndexById } from "./message-index.ts";
 import { preparePluginProblemSubmissionImages, type PluginProblemSubmissionImages } from "./plugin-submissions.ts";
 import {
   clonePluginQuestionJson, freezePluginQuestionValue, preparePluginQuestionType, preparePluginQuestionSchema, createPluginQuestionParameters,
@@ -228,25 +229,28 @@ function readProblemSubmission(value: unknown): PluginProblemSubmission | null {
 }
 
 export function pluginProblemById(messages: readonly LhMessage[], problemId: string): PluginProblemSnapshot | null {
+  const index = assistantIndexById(messages);
   for (const message of messages) if (message.role === "assistant") for (const [contentIndex, call] of message.content.entries()) {
     if (call.type !== "toolCall") continue;
-    const snapshot = pluginProblemForCall(messages, { messageId: message.id, contentIndex, toolCallId: call.id, toolName: call.name });
+    const snapshot = pluginProblemForCall(messages, { messageId: message.id, contentIndex, toolCallId: call.id, toolName: call.name }, index);
     if (snapshot?.problemId === problemId) return snapshot;
   }
   return null;
 }
 
 /** Associate only the actual result batch belonging to this physical call occurrence.
+ * `index`, when given, must be `assistantIndexById(messages)` built from this same
+ * `messages` array; an index from another array gives wrong results.
  * Pose ACKs persist in practice, so no second annotation/stream-ledger protocol is needed.
  */
-export function pluginProblemForCall(messages: readonly LhMessage[], occurrence: PluginQuestionOccurrence): PluginProblemSnapshot | null {
-  const mi = messages.findIndex(message => message.id === occurrence.messageId && message.role === "assistant");
+export function pluginProblemForCall(messages: readonly LhMessage[], occurrence: PluginQuestionOccurrence, index?: ReadonlyMap<string, number>): PluginProblemSnapshot | null {
+  const mi = index ? index.get(occurrence.messageId) ?? -1 : messages.findIndex(message => message.id === occurrence.messageId && message.role === "assistant");
   if (mi < 0) return null;
   const owner = messages[mi] as { content: { type: string; id?: string; name?: string }[] };
   const call = owner.content[occurrence.contentIndex];
   if (call?.type !== "toolCall" || call.id !== occurrence.toolCallId || call.name !== occurrence.toolName) return null;
-  for (let index = mi + 1; index < messages.length; index++) {
-    const result = messages[index] as LhMessage & { toolCallId?: string; toolName?: string; isError?: boolean; details?: { pluginProblem?: unknown } };
+  for (let position = mi + 1; position < messages.length; position++) {
+    const result = messages[position] as LhMessage & { toolCallId?: string; toolName?: string; isError?: boolean; details?: { pluginProblem?: unknown } };
     if (result.role === "assistant") break;
     if (result.role === "toolResult" && result.toolCallId === call.id && result.toolName === call.name) {
       return result.isError ? null : readPluginProblemSnapshot(result.details?.pluginProblem);
