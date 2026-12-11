@@ -12,7 +12,7 @@ const MESSAGE_WIDTHS = ["w-2/3", "w-full", "w-5/6", "w-3/5"];
 
 export function ChatSkeleton({ title }: { title?: string }) {
 	return (
-		<div data-testid="chat-skeleton" data-session-surface="" className="flex h-dvh">
+		<div data-testid="chat-skeleton" aria-busy="true" data-session-surface="" className="flex h-dvh">
 			<div className="flex min-w-0 flex-1 flex-col">
 				<TopBar>
 					{title

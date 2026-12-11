@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { openChatFromRow, useOpeningChat, usePrefetchChatOnce } from "@/components/opening-chat";
+import { openChatFromRow, useOpeningChat, usePrefetchChat } from "@/components/opening-chat";
 import { MenuShell } from "@/components/menu-shell";
 import { DeleteFolderDialog, DeleteSessionDialog, folderDeleteCopy, type DeleteDialogCopy } from "@/components/delete-session-dialog";
 import type { ChatDeleteMode, ThemeMode } from "@/src/core";
@@ -460,7 +460,7 @@ function SessionsSidebar() {
 	const [openingChat, startOpeningChat] = useTransition();
 	const [openingChatId, setOpeningChatId] = useState<string | null>(null);
 	const { setOpening } = useOpeningChat();
-	const prefetchChat = usePrefetchChatOnce((href) => void router.prefetch(href));
+	const prefetchChat = usePrefetchChat((href) => void router.prefetch(href));
 	const openChat = (chat: ChatListItem) => {
 		setOpeningChatId(chat.id);
 		// Urgent, outside the navigation transition, so the title is committed
@@ -710,7 +710,9 @@ function SessionsSidebar() {
 	useEffect(() => {
 		if (kbdId === null) return;
 		listRef.current?.querySelector(`[data-session-id="${CSS.escape(kbdId)}"]`)?.scrollIntoView({ block: "nearest" });
-	}, [kbdId]);
+		// Arrow keys never focus rows, so warm the highlighted chat here.
+		prefetchChat(kbdId);
+	}, [kbdId, prefetchChat]);
 
 	useEffect(() => {
 		if (!open) return;

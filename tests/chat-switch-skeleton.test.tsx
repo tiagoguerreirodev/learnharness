@@ -14,7 +14,7 @@ import { parseHTML } from "linkedom";
 import { PathParamsContext, PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
 import { ChatSkeleton } from "../components/chat-skeleton.tsx";
 import Loading from "../app/chat/[id]/loading.tsx";
-import { ClearOpeningChat, OpeningChatProvider, createPrefetchOnce, openChatFromRow, useOpeningChat } from "../components/opening-chat.tsx";
+import { ClearOpeningChat, OpeningChatProvider, openChatFromRow, useOpeningChat, usePrefetchChat } from "../components/opening-chat.tsx";
 import { SessionRow } from "../components/sidebar.tsx";
 import type { ChatListItem } from "../src/core/index.ts";
 
@@ -24,6 +24,7 @@ describe("ChatSkeleton", () => {
 		assert.match(html, /data-testid="chat-skeleton"/);
 		assert.match(html, /Revisão/);
 		assert.match(html, /aria-disabled="true"/);
+		assert.match(html, /aria-busy="true"/);
 		assert.equal((html.match(/animate-pulse/g) ?? []).length >= 4, true);
 	});
 
@@ -117,11 +118,19 @@ describe("sidebar open and prefetch helpers", () => {
 		assert.deepEqual(calls, []);
 	});
 
-	it("createPrefetchOnce prefetches each id a single time", () => {
+	it("usePrefetchChat prefetches /chat/<id> on every call with a stable callback", async () => {
+		const dom = parseHTML("<html><body><div id='root'></div></body></html>");
+		Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true });
+		const root = createRoot(dom.document.querySelector("#root") as unknown as Element);
 		const seen: string[] = [];
-		const prefetch = createPrefetchOnce((href) => seen.push(href));
-		prefetch("a"); prefetch("a"); prefetch("b");
-		assert.deepEqual(seen, ["/chat/a", "/chat/b"]);
+		const callbacks: Array<(id: string) => void> = [];
+		const Probe = ({ n }: { n: number }) => { callbacks.push(usePrefetchChat((href) => seen.push(`${n}:${href}`))); return null; };
+		await act(async () => { root.render(<Probe n={1} />); });
+		await act(async () => { root.render(<Probe n={2} />); });
+		assert.equal(callbacks[0], callbacks.at(-1));
+		const first = callbacks[0]!; first("a"); first("a");
+		assert.deepEqual(seen, ["2:/chat/a", "2:/chat/a"]);
+		await act(async () => { root.unmount(); });
 	});
 
 	it("SessionRow calls onPrefetch on pointer enter (React maps it from pointerover) and focus", async () => {

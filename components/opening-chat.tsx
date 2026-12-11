@@ -6,7 +6,7 @@
  * before the session's data arrives. The chat page clears it on mount.
  */
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 export type OpeningChat = { id: string; title: string };
 
@@ -52,21 +52,10 @@ export function openChatFromRow({ id, title, pathname, setOpening, push }: {
 	push(`/chat/${id}`);
 }
 
-/** Prefetch a chat route at most once per id (hover/focus can repeat). */
-export function createPrefetchOnce(prefetch: (href: string) => void): (id: string) => void {
-	const done = new Set<string>();
-	return (id) => {
-		if (done.has(id)) return;
-		done.add(id);
-		prefetch(`/chat/${id}`);
-	};
-}
-
-/** Stable per-component prefetch-once callback bound to a router. */
-export function usePrefetchChatOnce(prefetch: (href: string) => void): (id: string) => void {
-	const ref = useRef<((id: string) => void) | null>(null);
+/** Stable callback that prefetches a chat route. No local dedupe: Next's
+ *  segment cache dedupes, and refreshes entries once they go stale. */
+export function usePrefetchChat(prefetch: (href: string) => void): (id: string) => void {
 	const latest = useRef(prefetch);
-	latest.current = prefetch;
-	ref.current ??= createPrefetchOnce((href) => latest.current(href));
-	return ref.current;
+	useEffect(() => { latest.current = prefetch; });
+	return useCallback((id: string) => latest.current(`/chat/${id}`), []);
 }

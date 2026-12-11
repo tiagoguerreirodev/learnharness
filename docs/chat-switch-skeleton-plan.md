@@ -38,15 +38,15 @@
 - Teste: `tests/chat-switch-skeleton.test.tsx`
 
 **Interfaces:**
-- Produz: `OpeningChatProvider`, `useOpeningChat(): { opening: { id: string; title: string } | null; setOpening(next: { id: string; title: string } | null): void }`. `opening` volta a `null` quando o `pathname` vira `/chat/<opening.id>`.
+- Produz: `OpeningChatProvider`, `useOpeningChat(): { opening: { id: string; title: string } | null; setOpening(next: { id: string; title: string } | null): void }`. `opening` não depende do `pathname` (a rota nova e o fallback renderizam juntos): ele só volta a `null` quando `ClearOpeningChat`, renderizado pela página `app/chat/[id]/page.tsx`, monta; e limpa apenas o próprio id.
 - Produz: `ChatSkeleton({ title }: { title?: string })`: cabeçalho com o título (ou uma barra cinza), 4 blocos de mensagem com `animate-pulse`, compositor com `aria-disabled="true"`, `data-testid="chat-skeleton"`.
-- `loading.tsx`: `"use client"`, renderiza `<ChatSkeleton title={useOpeningChat().opening?.title} />`.
+- `loading.tsx`: `"use client"`, renderiza `<ChatSkeleton title=… />`, usando `opening.title` só quando `opening.id` é igual ao `id` da rota (`useParams()`); navegação interrompida nunca mostra o título de outro chat. O Enter na busca do sidebar também passa a linha, então também mostra o título.
 
 - [ ] **Passo 1: testes que falham** em `tests/chat-switch-skeleton.test.tsx`:
   - `ChatSkeleton` com `title="Revisão"` tem o texto "Revisão" e `data-testid="chat-skeleton"`; sem `title`, não tem texto de título.
-  - Com o provider montado: `setOpening({id:"a",title:"A"})` e depois `setOpening({id:"b",title:"B"})` → `opening.title === "B"`; ao mudar o `pathname` simulado para `/chat/b` → `opening === null`.
+  - Com o provider montado: `setOpening({id:"a",title:"A"})` e depois `setOpening({id:"b",title:"B"})` → `opening.title === "B"`; com o `pathname` já em `/chat/b` o título continua disponível; `ClearOpeningChat` com o próprio id → `opening === null`, com outro id não limpa; `loading.tsx` com `opening.id` diferente da rota → sem título.
   - `openChat` no sidebar chama `setOpening` com o título da linha e `router.push`; com o `pathname` já em `/chat/<id>`, não chama nada.
-  - `pointerenter` numa linha chama `router.prefetch("/chat/<id>")` uma única vez por id.
+  - `pointerenter`/`focus` numa linha chama `router.prefetch("/chat/<id>")` a cada vez (sem dedupe local; o cache do Next deduplica e renova entradas vencidas); a linha destacada pelo teclado (↑/↓) também é pré-carregada.
 - [ ] **Passo 2:** `NODE_ENV=test npx tsx --test tests/chat-switch-skeleton.test.tsx` → FAIL.
 - [ ] **Passo 3: implementar** conforme **Interfaces**. Olhar o JSX de cabeçalho, transcript e compositor em `components/chat.tsx` (procurar `ChatSessionComposer` e o cabeçalho com o título) para copiar as classes de layout, não o comportamento.
 - [ ] **Passo 4:** mesmo comando → PASS; depois `npm test`, `npm run typecheck`, `npm run lint` (ignorar `.claude/worktrees/`).
