@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { openChatFromRow, useOpeningChat, usePrefetchChat } from "@/components/opening-chat";
 import { MenuShell } from "@/components/menu-shell";
 import { DeleteFolderDialog, DeleteSessionDialog, folderDeleteCopy, type DeleteDialogCopy } from "@/components/delete-session-dialog";
 import type { ChatDeleteMode, ThemeMode } from "@/src/core";
@@ -312,6 +313,7 @@ export function SessionRow({
 	active,
 	opening = false,
 	onOpen,
+	onPrefetch,
 	kbdSelected = false,
 	onContextMenu,
 	depth = 0,
@@ -322,6 +324,8 @@ export function SessionRow({
 	active: boolean;
 	opening?: boolean;
 	onOpen: () => void;
+	/** Hover/focus warms the route; the caller dedupes per id. */
+	onPrefetch?: () => void;
 	/** Folder depth in the sidebar tree (0 = unfiled). */
 	depth?: number;
 	/** Keyboard-cycle highlight (shortcut wave A: Alt+↑/↓ + Alt+Enter) —
@@ -337,6 +341,8 @@ export function SessionRow({
 		<button
 			type="button"
 			onClick={onOpen}
+			onPointerEnter={onPrefetch}
+			onFocus={onPrefetch}
 			onContextMenu={onContextMenu}
 			data-testid={kbdSelected ? "session-row-kbd" : "session-row"}
 			data-session-id={chat.id}
@@ -453,9 +459,13 @@ function SessionsSidebar() {
 	const router = useRouter();
 	const [openingChat, startOpeningChat] = useTransition();
 	const [openingChatId, setOpeningChatId] = useState<string | null>(null);
-	const openChat = (chatId: string) => {
-		setOpeningChatId(chatId);
-		startOpeningChat(() => router.push(`/chat/${chatId}`));
+	const { setOpening } = useOpeningChat();
+	const prefetchChat = usePrefetchChat((href) => void router.prefetch(href));
+	const openChat = (chat: ChatListItem) => {
+		setOpeningChatId(chat.id);
+		// Urgent, outside the navigation transition, so the title is committed
+		// before the loading fallback renders.
+		openChatFromRow({ id: chat.id, title: chat.title, pathname, setOpening, push: (href) => startOpeningChat(() => router.push(href)) });
 	};
 	const { open: openSettings } = useSettingsDialog();
 
@@ -700,7 +710,9 @@ function SessionsSidebar() {
 	useEffect(() => {
 		if (kbdId === null) return;
 		listRef.current?.querySelector(`[data-session-id="${CSS.escape(kbdId)}"]`)?.scrollIntoView({ block: "nearest" });
-	}, [kbdId]);
+		// Arrow keys never focus rows, so warm the highlighted chat here.
+		prefetchChat(kbdId);
+	}, [kbdId, prefetchChat]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -801,8 +813,9 @@ function SessionsSidebar() {
 							kbdSelected={kbdId === c.id}
 							onOpen={() => {
 								setKbdIndex(null);
-								openChat(c.id);
+								openChat(c);
 							}}
+							onPrefetch={() => prefetchChat(c.id)}
 							onContextMenu={(e) => openContext(e, c)}
 						/>
 					)}
@@ -968,7 +981,7 @@ function SessionsSidebar() {
 									const target = shown![kbdIndex !== null && kbdIndex < n ? kbdIndex : 0];
 									if (!target) return;
 									e.preventDefault();
-									openChat(target.id);
+									openChat(target);
 									setKbdIndex(null);
 									e.currentTarget.blur();
 								}

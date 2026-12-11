@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { Chat } from "@/components/chat";
+import { ClearOpeningChat } from "@/components/opening-chat";
 import { chatOpeningView, resolveSettings, slotsConfigured } from "@/src/core";
 import { compactionInFlight, getChat, isTurnRunning, readSettingsRecord, sessionCost, sessionCoverage, turnFailure } from "@/src/server";
 
@@ -26,6 +27,8 @@ export default async function ChatPage({
 	// running turn, a compaction or a ?prompt= seed needs the whole record up front.
 	const view = chatOpeningView(chat.messages, { inFlight: initiallyInFlight, compacting: initiallyCompacting, prompt });
 	return (
+		<>
+		<ClearOpeningChat id={chat.id} />
 		<Chat
 			key={chat.id}
 			chatId={chat.id}
@@ -47,5 +50,6 @@ export default async function ChatPage({
 			initiallyInFlight={initiallyInFlight}
 			initiallyCompacting={initiallyCompacting}
 		/>
+		</>
 	);
 }
