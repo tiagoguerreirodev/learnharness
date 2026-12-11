@@ -58,11 +58,13 @@ export function sessionFindHasForegroundLayer(doc: Document, scope?: HTMLElement
 /** Mounted for the lifetime of ONE Chat (which is keyed by chatId). Closing
  * keeps the query/reading position; changing sessions resets all local state.
  * The bar lives outside scopeRef, so it never finds its own query or count. */
-export function SessionFind({ scopeRef, scrollContextRef, rows = EMPTY_ROWS, virtualTranscriptRef }: {
+export function SessionFind({ scopeRef, scrollContextRef, rows = EMPTY_ROWS, virtualTranscriptRef, disabled = false }: {
 	scopeRef: RefObject<HTMLDivElement | null>;
 	scrollContextRef: RefObject<SessionScrollContext | null>;
 	rows?: readonly TranscriptRow[];
 	virtualTranscriptRef?: RefObject<VirtualTranscriptHandle | null>;
+	/** Ignore the find shortcut (the transcript is only a preview). */
+	disabled?: boolean;
 }) {
 	const controller = useOptionalInteractionLayers();
 	const [open, setOpen] = useState(false);
@@ -114,7 +116,7 @@ export function SessionFind({ scopeRef, scrollContextRef, rows = EMPTY_ROWS, vir
 
 	useEffect(() => {
 		const onFind = () => {
-			if (!isInteractionScopeEligible(scopeRef.current, controller)) return;
+			if (disabled || !isInteractionScopeEligible(scopeRef.current, controller)) return;
 			if (!open) previousFocus.current = document.activeElement as HTMLElement | null;
 			setOpen(true);
 			// A second Mod+F focuses/selects the retained query, not a second bar.
@@ -122,7 +124,7 @@ export function SessionFind({ scopeRef, scrollContextRef, rows = EMPTY_ROWS, vir
 		};
 		window.addEventListener(kbdEventForAction("find"), onFind);
 		return () => window.removeEventListener(kbdEventForAction("find"), onFind);
-	}, [open, controller, scopeRef]);
+	}, [open, controller, scopeRef, disabled]);
 
 	useEffect(() => {
 		if (!open || !isInteractionScopeEligible(scopeRef.current, controller)) return;

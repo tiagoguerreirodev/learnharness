@@ -285,6 +285,9 @@ export interface SessionModelOptions extends SessionModelDeps {
 	initialMessages: LhMessage[];
 	/** Retained, memory-only server failure when reopening a session. */
 	initialError?: string;
+	/** False when initialMessages is only a tail preview: the model starts
+	 *  "syncing" (read-only) until a full canonical read is adopted. */
+	historyComplete?: boolean;
 	/** Fires on every state change (the hook re-renders). */
 	onChange?: () => void;
 	/** The reattach settled terminal (turn-settled): no turn running, the
@@ -365,6 +368,7 @@ export class SessionModel {
 		this.base = copyImmutableData(opts.initialMessages);
 		this.tail = copyImmutableData(this.tail);
 		if (pluginQuestionCallsOf(this.base).some(call => call.status === "answerable" || call.status === "unreadable")) { this.reconciliationValue = "syncing"; this.readyRef = false; }
+		if (opts.historyComplete === false) { this.reconciliationValue = "syncing"; this.readyRef = false; }
 		this.errorValue = opts.initialError === undefined ? null : { message: opts.initialError };
 		this.automaticContinuationBlocked = opts.initialError !== undefined;
 		// BOUND: the browser's native fetch is a Window method — storing it
@@ -1315,6 +1319,12 @@ export class SessionModel {
 		if (this.readyRef && !this.automaticContinuationBlocked && this.getState().error === null && needsContinuation(record)) {
 			await this.send({ type: "continue" });
 		}
+	}
+
+	/** Continuation over the CURRENT base: after a preview adopted the full
+	 * history, the owed-turn decision reads the model's base, not a React snapshot. */
+	async continueIfOwedFromBase(): Promise<void> {
+		return this.continueIfOwed(this.base);
 	}
 
 	/** The mount/sync continuation fold (native-messages.ts). */

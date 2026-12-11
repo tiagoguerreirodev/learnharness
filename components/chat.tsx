@@ -276,6 +276,7 @@ export function Chat({
 	chatId,
 	title,
 	initialMessages: receivedMessages,
+	historyComplete,
 	initialStats,
 	initialError,
 	initialPrompt,
@@ -289,6 +290,8 @@ export function Chat({
 	chatId: string;
 	title: string;
 	initialMessages: SessionViewMessage[];
+	/** False when initialMessages is only the tail of a long session; absent = complete. */
+	historyComplete?: boolean;
 	initialStats?: SessionStatsSnapshot;
 	/** Memory-only settlement notice supplied on reopening. */
 	initialError?: string;
@@ -324,8 +327,8 @@ export function Chat({
 	// (core/view.ts projectView); sends are ONE explicit input event each
 	// ({chatId, input} — the stash indirection died with the SDK), and the
 	// turn stream is the VERBATIM AgentEvent passthrough the server emits.
-	const { canonicalMessages, reconciliation, reconcile, pluginQuestionAvailability, pluginQuestionDraft, pluginProblemAvailability, pluginProblemDraft, dismissPluginQuestion, readRecord, readStats, messages, activeMarkdownPartId, nativeMessages, hasConfirmedConversation, contextTokens, send, continueIfOwed, steer, steerQueue, submitAnswer, dismissQuestion, dismissProblem, questionDraft, saveQuestionDraft, status, evaluating, error, stop, clearError, resumeStream, setReattachSettled } =
-		useChatSession({ chatId, initialMessages, initialError, initiallyInFlight });
+	const { canonicalMessages, reconciliation, reconcile, pluginQuestionAvailability, pluginQuestionDraft, pluginProblemAvailability, pluginProblemDraft, dismissPluginQuestion, readRecord, readStats, messages, activeMarkdownPartId, nativeMessages, hasConfirmedConversation, contextTokens, send, continueIfOwed, continueIfOwedFromBase, steer, steerQueue, submitAnswer, dismissQuestion, dismissProblem, questionDraft, saveQuestionDraft, status, evaluating, error, stop, clearError, resumeStream, setReattachSettled } =
+		useChatSession({ chatId, initialMessages, initialError, initiallyInFlight, historyComplete });
 
 	const controller = useOptionalInteractionLayers();
 	const sessionFindScopeRef = useRef<HTMLDivElement | null>(null);
@@ -502,7 +505,7 @@ export function Chat({
 				setupOpen: setupOpenRef.current,
 				pending: pendingRef.current !== null || pluginQuestion !== null,
 				problem: activeProblemRef.current !== null,
-				busy: busyRef.current,
+				busy: turnBusyRef.current,
 			});
 			if (target === "side-thread") closeSideThreadRef.current();
 			else if (target === "question") { pluginAbortTarget.current = pluginQuestion; setAbortAsk("question"); }
@@ -571,9 +574,27 @@ export function Chat({
 	useEffect(() => {
 		if (mountContinuation.current) return;
 		mountContinuation.current = true;
-		if (!turnInFlight) continueIfOwed(initialMessages);
+		// A tail preview never decides on partial history: the effect below
+		// continues once the full record is adopted.
+		if (!turnInFlight && historyComplete !== false) continueIfOwed(initialMessages);
 		// mount-only by design (turnInFlight read at initial value)
 	}, []);
+
+	// Tail preview: adopt the full history through the ordinary read-only
+	// reconcile (the model starts "syncing", so send/answers stay gated),
+	// then run the owed-turn continuation once over the full base. Replayed
+	// effects (StrictMode) renew the read; "Retry syncing" re-enters here.
+	const [historyAdopted, setHistoryAdopted] = useState(historyComplete !== false);
+	const previewContinued = useRef(false);
+	useEffect(() => {
+		if (historyComplete === false) void reconcile();
+	}, [historyComplete, reconcile]);
+	useEffect(() => {
+		if (historyComplete !== false || reconciliation !== "ready" || previewContinued.current) return;
+		previewContinued.current = true;
+		setHistoryAdopted(true);
+		if (!turnInFlight) continueIfOwedFromBase();
+	}, [historyComplete, reconciliation, turnInFlight, continueIfOwedFromBase]);
 
 	const pendingPlugin = pendingPluginQuestionOf(canonicalMessages);
 	const unreadablePlugin = pluginQuestionCallsOf(canonicalMessages).find(call => call.status === "unreadable");
@@ -609,6 +630,11 @@ export function Chat({
 	const busy = localStream || turnInFlight || reconciliation !== "ready";
 	const busyRef = useRef(busy);
 	busyRef.current = busy;
+	// Busy with a real turn: the preview's "syncing" (or a failed full read) is not one,
+	// so it neither shows the composer as busy nor lets Esc offer an abort.
+	const turnBusy = busy && (historyAdopted || localStream || turnInFlight);
+	const turnBusyRef = useRef(turnBusy);
+	turnBusyRef.current = turnBusy;
 	// The attach handoff (stream-reattach wave): the moment a resumed
 	// stream takes over the rendering — the SDK left "ready", so
 	// submitted/streaming means chunks are flowing — localStream covers
@@ -1787,7 +1813,7 @@ export function Chat({
 					<PluginSessionTopBarActions readContext={actionContext} captureContext={captureActionContext} refreshRef={refreshPluginActions} />
 				</TopBar>
 
-				<SessionFind scopeRef={sessionFindScopeRef} scrollContextRef={scrollContextRef} rows={rows} virtualTranscriptRef={virtualTranscriptRef} />
+				<SessionFind disabled={!historyAdopted} scopeRef={sessionFindScopeRef} scrollContextRef={scrollContextRef} rows={rows} virtualTranscriptRef={virtualTranscriptRef} />
 				<div ref={sessionFindScopeRef} className="relative flex min-h-0 flex-1">
 				<Conversation className="h-full min-w-0 flex-1" initial="instant" contextRef={scrollContextRef}>
 					<SessionMessageNavigation virtualTranscriptRef={virtualTranscriptRef} />
@@ -2166,8 +2192,9 @@ export function Chat({
 							// Stop aborts ANY in-flight turn (stream-reattach wave): the
 							// square renders while a reattached/wake turn runs too — the
 							// abort channel kills it server-side; stop() alone would
-							// only detach our view.
-							busy={busy}
+							// only detach our view. A tail preview is read-only, not busy:
+							// it shows a disabled send, never a Stop with nothing to stop.
+							busy={turnBusy}
 							value={textRef.current}
 							pendingInput={pendingTextInput}
 							revision={composerDraftRevision}
