@@ -98,7 +98,7 @@ function openaiRow(id: string, overrides: Record<string, unknown> = {}) {
 let accountModels = [
 	{ slug: "gpt-6.1-sol", display_name: "GPT-6.1 Sol (ChatGPT)", visibility: "list" },
 	{ slug: "gpt-6.3-sol", display_name: "GPT-6.3 Sol (ChatGPT)", visibility: "list" },
-	{ slug: "gpt-6.3-astra", display_name: "GPT-6.3 Astra (ChatGPT)", visibility: "list" },
+	{ slug: "gpt-6.3-nova", display_name: "GPT-6.3 Nova (ChatGPT)", visibility: "list" },
 	{ slug: "gpt-6.3-unknown", display_name: "GPT-6.3 Unknown (ChatGPT)", visibility: "list" },
 	{ slug: "gpt-6.3-hidden", display_name: "GPT-6.3 Hidden (ChatGPT)", visibility: "hide" },
 ];
@@ -107,7 +107,7 @@ const defaultPiDevPayload = () => ({
 	models: [
 		openaiRow("gpt-6.1-sol", { name: "Conflicting pi.dev GPT-6.1 Sol", contextWindow: 999_999 }),
 		openaiRow("gpt-6.3-sol"),
-		openaiRow("gpt-6.3-astra"),
+		openaiRow("gpt-6.3-nova"),
 		openaiRow("gpt-6.3-not-offered"),
 		openaiRow("gpt-6.3-hidden"),
 	],
@@ -201,12 +201,12 @@ test("Case 1: ChatGPT-only end-to-end refresh, selection, clamping, streaming, c
 	const models: any[] = postBody.catalog.models;
 	assert.equal(models.some((m) => m.provider === "openai"), false);
 	const chatgptModels = models.filter((m) => m.provider === "chatgpt");
-	assert.deepEqual(chatgptModels.map((m) => m.id), ["gpt-6.1-sol", "gpt-6.3-sol", "gpt-6.3-astra"]);
+	assert.deepEqual(chatgptModels.map((m) => m.id), ["gpt-6.1-sol", "gpt-6.3-sol", "gpt-6.3-nova"]);
 
 	const sol63 = chatgptModels.find((m) => m.id === "gpt-6.3-sol");
-	const astra63 = chatgptModels.find((m) => m.id === "gpt-6.3-astra");
+	const astra63 = chatgptModels.find((m) => m.id === "gpt-6.3-nova");
 	assert.equal(sol63.name, "GPT-6.3 Sol (ChatGPT)");
-	assert.equal(astra63.name, "GPT-6.3 Astra (ChatGPT)");
+	assert.equal(astra63.name, "GPT-6.3 Nova (ChatGPT)");
 	for (const entry of [sol63, astra63]) {
 		assert.deepEqual(entry.cost, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
 		assert.equal(entry.contextWindow, 272000);
@@ -228,7 +228,7 @@ test("Case 1: ChatGPT-only end-to-end refresh, selection, clamping, streaming, c
 
 	const limits = catalogContextLimits();
 	assert.equal(limits.get("chatgpt:gpt-6.3-sol"), 272000);
-	assert.equal(limits.get("chatgpt:gpt-6.3-astra"), 272000);
+	assert.equal(limits.get("chatgpt:gpt-6.3-nova"), 272000);
 
 	// PUT /api/settings/models clamps "off" -> "low".
 	const putRes = await PUT(
@@ -323,7 +323,7 @@ test("Case 1: ChatGPT-only end-to-end refresh, selection, clamping, streaming, c
 	assert.equal(restarted.status, 200);
 	assert.equal(restarted.piDevCalls, 0);
 	assert.equal(restarted.ids.includes("gpt-6.3-sol"), true);
-	assert.equal(restarted.ids.includes("gpt-6.3-astra"), true);
+	assert.equal(restarted.ids.includes("gpt-6.3-nova"), true);
 });
 
 test("Case 2: fresh process POST before GET and deduplication when OPENAI_API_KEY is also set", async () => {

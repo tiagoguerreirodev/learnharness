@@ -42,7 +42,7 @@ async function fixture(mode: "select" | "text" = "select") {
 		fetch: async (url: string) => {
 			// Deepgram: the transcript arrives only after stop, when the socket
 			// delivers its last final and closes.
-			if (url === "/api/settings") return Response.json({ settings: { version: 1, dictation: { language: "en" } } });
+			if (url === "/api/settings") return Response.json({ settings: { version: 1, dictation: { language: "en", engine: "deepgram" } }, dictationEngine: "deepgram" });
 			if (url === "/api/stt/token") return Response.json({ token: "test-token" });
 			throw new Error(`Unexpected request ${url}`);
 		},
