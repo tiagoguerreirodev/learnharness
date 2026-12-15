@@ -80,7 +80,7 @@ name: string;
 
 ### PluginAction icon
 
-Trusted plugin SVG markup. The host still renders the surrounding button.
+Trusted plugin SVG markup. If absent, the host uses the manifest icon or Puzzle.
 
 ```ts
 icon?: string;
@@ -188,6 +188,7 @@ export type PluginActionPlacement = {
     location: "top-bar";
     sessions?: ("teaching" | "practice")[];
     views?: string[];
+    iconOnly?: boolean;
 };
 ```
 
@@ -198,6 +199,7 @@ export type PluginActionPlacement = {
 - [location](#pluginactionplacement-location) — 2 signatures/variants
 - [sessions](#pluginactionplacement-sessions)
 - [views](#pluginactionplacement-views)
+- [iconOnly](#pluginactionplacement-icononly)
 
 ### PluginActionPlacement id
 
@@ -239,6 +241,14 @@ sessions?: ("teaching" | "practice")[];
 
 ```ts
 views?: string[];
+```
+
+### PluginActionPlacement iconOnly
+
+Hide the inline label only. The accessible name, tooltip and More menu still use the action name. Older hosts ignore this flag.
+
+```ts
+iconOnly?: boolean;
 ```
 
 ## PluginAgentKind
@@ -1667,6 +1677,7 @@ export interface PluginManifest {
     minAppVersion: string;
     description?: string;
     author?: string;
+    icon?: string;
     main?: string;
     backend?: string;
     styles?: string;
@@ -1682,6 +1693,7 @@ export interface PluginManifest {
 - [minAppVersion](#pluginmanifest-minappversion)
 - [description](#pluginmanifest-description)
 - [author](#pluginmanifest-author)
+- [icon](#pluginmanifest-icon)
 - [main](#pluginmanifest-main)
 - [backend](#pluginmanifest-backend)
 - [styles](#pluginmanifest-styles)
@@ -1726,6 +1738,14 @@ description?: string;
 
 ```ts
 author?: string;
+```
+
+### PluginManifest icon
+
+Optional Lucide kebab-case name; missing or unsupported names display Puzzle.
+
+```ts
+icon?: string;
 ```
 
 ### PluginManifest main
@@ -1965,7 +1985,9 @@ export interface PluginSelection {
 
 ### PluginSelection text
 
-Rendered source text, including block breaks and atomic TeX formulas.
+Selected text as used by Ask and Cite: rendered prose and ordinary code,
+TeX formulas, GFM tables, and full Mermaid and plugin Markdown fences.
+A selection touching part of one of those rendered blocks includes it all.
 
 ```ts
 readonly text: string;
@@ -1979,7 +2001,7 @@ readonly source: PluginSelectionSource;
 
 ### PluginSelection selector
 
-UTF-16 offsets into the whitespace-normalized rendered message, with
+UTF-16 offsets into the whitespace-normalized projected message text, with
 up to 32 normalized units of context on each side.
 
 ```ts
@@ -2072,7 +2094,7 @@ ariaLabel?: string;
 
 ### PluginSelectionAction icon
 
-Trusted plugin SVG markup; defaults to the puzzle icon.
+Trusted plugin SVG markup. If absent, the host uses the manifest icon or Puzzle.
 
 ```ts
 icon?: string;

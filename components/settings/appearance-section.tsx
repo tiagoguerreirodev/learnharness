@@ -532,16 +532,11 @@ export function AppearanceSection({
 					value={textWidth}
 					ariaLabel="text width"
 					testid="select-text-width"
+					options={(Object.keys(TEXT_WIDTH_LABELS) as TextWidth[]).map((w) => ({ value: w, label: TEXT_WIDTH_LABELS[w] }))}
 					onChange={(v) => {
 						if (isTextWidth(v)) onSectionChange({ ...appearance, textWidth: v });
 					}}
-				>
-					{(Object.keys(TEXT_WIDTH_LABELS) as TextWidth[]).map((w) => (
-						<option key={w} value={w}>
-							{TEXT_WIDTH_LABELS[w]}
-						</option>
-					))}
-				</ThinSelect>
+				/>
 			</SettingsRow>
 			<SettingsRow
 				label="Limit media width"

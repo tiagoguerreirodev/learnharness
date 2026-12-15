@@ -1,4 +1,4 @@
-import { textPartMessageId, type LhViewMessage, type LhViewPart } from "@/src/core";
+import { firstSourceTextParts, sourceTextJumpId, textPartMessageId, type LhViewMessage, type LhViewPart } from "@/src/core";
 
 /** Rendering boundaries only. The canonical grouped view and native history
  * stay intact; a long assistant run must not become one enormous DOM row. */
@@ -14,6 +14,7 @@ export interface TranscriptRow {
 
 export function transcriptRows(messages: readonly LhViewMessage[]): TranscriptRow[] {
 	const rows: TranscriptRow[] = [];
+	const firstText = firstSourceTextParts(messages);
 	messages.forEach((message, messageIndex) => {
 		const starts = [0];
 		if (message.role === "assistant") message.parts.forEach((part, index) => {
@@ -27,6 +28,9 @@ export function transcriptRows(messages: readonly LhViewMessage[]): TranscriptRo
 				const part = message.parts[index]!;
 				const id = part.sourceMessageId ?? textPartMessageId(part.id);
 				if (id) sourceIds.add(id);
+				// Plan links can target a later prose block of the same message.
+				const jump = part.type === "text" ? sourceTextJumpId(part, firstText) : undefined;
+				if (jump) sourceIds.add(jump);
 			}
 			rows.push({ key: `${message.id || `message-${messageIndex}`}:${message.parts[start]?.sourceMessageId ?? start}`,
 				message, messageIndex, start, end, sourceIds: [...sourceIds], gapAfter: end === message.parts.length ? 16 : 8 });

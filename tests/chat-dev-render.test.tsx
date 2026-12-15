@@ -13,6 +13,7 @@ import { AppearanceProvider } from "../components/settings/appearance.tsx";
 import { SettingsDialogProvider } from "../components/settings/settings-dialog.tsx";
 import { SidebarProvider } from "../components/sidebar.tsx";
 import { DEFAULT_THEME } from "../src/core/themes.ts";
+import { messageAnchorId } from "../src/core/session-navigation.ts";
 import type { LhMessage } from "../src/core/native-messages.ts";
 
 // `next dev` server-renders every chat page with React's development build,
@@ -45,9 +46,52 @@ function renderChat(initialMessages: LhMessage[] = []) {
 	);
 }
 
+const assistant = (id: string, content: Extract<LhMessage, { role: "assistant" }>["content"], stopReason: "stop" | "toolUse" = "stop"): LhMessage => ({
+	id, role: "assistant", content, api: "openai-completions", provider: "openai", model: "fixture", stopReason, timestamp: 2,
+	usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+});
+const prose = (id: string, text: string) => assistant(id, [{ type: "text", text }]);
+const toolStep = (toolName: string): LhMessage[] => [
+	assistant(toolName, [{ type: "toolCall", id: `call-${toolName}`, name: toolName, arguments: {} }], "toolUse"),
+	{ id: `result-${toolName}`, role: "toolResult", toolName, toolCallId: `call-${toolName}`, content: [{ type: "text", text: "Fixture result" }], details: null, isError: false, timestamp: 3 },
+];
+const stepsInOrder = (html: string) => [...html.matchAll(/data-slot="separator"|data-tool="([^"]+)"|fixture prose (?:before|after)/g)].map(match => match[1] ?? match[0]);
+
 describe("chat server render (React development build)", () => {
 	it("renders an empty teaching chat without throwing", () => {
-		assert.match(renderChat(), /Dev render/);
+		assert.match(renderChat([]), /Dev render/);
+	});
+
+	it("keeps dividers by prose but not between three consecutive plain tool steps", () => {
+		const tools = ["query_sessions", "grep_sessions", "read"];
+		const html = renderChat([
+			prose("intro", "fixture prose before"), ...tools.flatMap(toolStep), prose("lesson", "fixture prose after"),
+		]);
+		assert.deepEqual(stepsInOrder(html), ["fixture prose before", 'data-slot="separator"', ...tools, 'data-slot="separator"', "fixture prose after"]);
+		for (const tool of tools) assert.ok(html.includes(`<span id="${messageAnchorId(tool)}"></span>`), `step anchor for ${tool}`);
+	});
+
+	it("skips a settled blank text block between plain tool calls", () => {
+		const html = renderChat([
+			...toolStep("ls"), prose("blank", " \n"), ...toolStep("read"),
+		]);
+		assert.deepEqual(stepsInOrder(html), ["ls", "read"]);
+	});
+
+	it("draws one rule when a settled invisible step follows prose before a plain tool", () => {
+		const html = renderChat([
+			prose("intro", "fixture prose before"), ...toolStep("plan_init"), ...toolStep("read"),
+		]);
+		assert.deepEqual(stepsInOrder(html), ["fixture prose before", 'data-slot="separator"', "read"]);
+	});
+
+	it("keeps actual reasoning separate while the invisible plan call stays in the plain run", () => {
+		const html = renderChat([
+			...toolStep("query_sessions"), ...toolStep("plan_init"), ...toolStep("grep_sessions"),
+			assistant("think", [{ type: "thinking", thinking: "A real reasoning block" }, { type: "toolCall", id: "call-read", name: "read", arguments: {} }], "toolUse"),
+		]);
+		assert.deepEqual(stepsInOrder(html), ["query_sessions", "grep_sessions", 'data-slot="separator"', "read"]);
+		assert.match(html, /AGENT’S THINKING/);
 	});
 
 	it("renders one collapsed thinking block per consecutive run", () => {

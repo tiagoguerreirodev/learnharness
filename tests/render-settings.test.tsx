@@ -243,12 +243,12 @@ describe("AgentSection (thin SSR)", () => {
 		// hint rides (the search-row hint discipline).
 		const html = renderToStaticMarkup(<AgentSection agent={undefined} models={undefined} graph={undefined} onSectionChange={() => true} onModelsChange={() => {}} />);
 		const toolsGroup = html.split('data-testid="group-tools"')[1] ?? "";
-		const rows = [...toolsGroup.matchAll(/data-testid="(graph-tools-row|tool-row-\w+)"/g)].map((m) => m[1]);
+		const rows = [...toolsGroup.matchAll(/data-testid="(graph-tools-row|session-tools-row|quiz-mechanics-row|tool-row-\w+)"/g)].map((m) => m[1]);
 		assert.equal(rows[0], "graph-tools-row", "graph tools is the FIRST row of the Tools group");
 		// (the apostrophe in "sessions'" HTML-escapes — match up to it)
 		assert.ok(html.includes("Lets the tutor consult your knowledge map between sessions"), "the describing hint");
 		assert.ok((html.split('data-testid="graph-tools-row"')[1] ?? "").includes('aria-checked="true"'), "absent = on");
-		const rowHtml = html.split('data-testid="graph-tools-row"')[1]?.split('data-testid="tool-row-')[0] ?? "";
+		const rowHtml = html.split('data-testid="graph-tools-row"')[1]?.split('data-testid="session-tools-row"')[0] ?? "";
 		assert.ok(!rowHtml.includes("opacity-40"), "lit while the graph is on (the search row may dim — no keys in SSR)");
 	});
 
@@ -256,7 +256,7 @@ describe("AgentSection (thin SSR)", () => {
 		const html = renderToStaticMarkup(
 			<AgentSection agent={undefined} models={undefined} graph={{ enabled: false }} onSectionChange={() => true} onModelsChange={() => {}} />,
 		);
-		const row = html.split('data-testid="graph-tools-row"')[1]?.split('data-testid="tool-row-')[0] ?? "";
+		const row = html.split('data-testid="graph-tools-row"')[1]?.split('data-testid="session-tools-row"')[0] ?? "";
 		assert.ok(row.includes("opacity-40"), "row dims when the graph is off");
 		assert.ok(row.includes("Graph is disabled"), "the reason hint replaces the description");
 		assert.ok(row.includes("disabled"), "toggle untouchable while the graph is off");
@@ -270,7 +270,7 @@ describe("AgentSection (thin SSR)", () => {
 		assert.ok(row.includes('aria-checked="false"'), "stored-off renders off");
 	});
 
-	it("renders the owner's FINAL tool list — research, demo, visual, pdf", () => {
+	it("renders the four job-tool rows", () => {
 		assert.deepEqual([...TOGGLE_TOOLS], ["research", "demo", "visual", "pdf"]);
 		const html = renderToStaticMarkup(<AgentSection agent={undefined} models={undefined} graph={undefined} onSectionChange={() => true} onModelsChange={() => {}} />);
 		for (const id of TOGGLE_TOOLS) assert.ok(html.includes(`data-testid="tool-row-${id}"`), id);
@@ -280,6 +280,26 @@ describe("AgentSection (thin SSR)", () => {
 		const html = renderToStaticMarkup(<AgentSection agent={undefined} models={undefined} graph={undefined} onSectionChange={() => true} onModelsChange={() => {}} />);
 		for (const id of TOGGLE_TOOLS) {
 			assert.ok(tagOf(html, `toggle-tool-${id}`).includes('aria-checked="true"'), `${id} defaults on`);
+		}
+	});
+
+	it("shows one Session tools switch between Graph tools and Quizzing with the hint and stored state", () => {
+		for (const value of [undefined, false]) {
+			const { document } = parseHTML(renderToStaticMarkup(<AgentSection agent={value === undefined ? undefined : { tools: { query_sessions: value } }}
+				models={undefined} graph={{ enabled: false }} onSectionChange={() => true} onModelsChange={() => {}} />));
+			const rows = document.querySelectorAll('[data-testid="group-tools"] [data-testid="session-tools-row"]');
+			assert.equal(rows.length, 1);
+			const row = rows[0]!;
+			assert.equal(row.previousElementSibling?.getAttribute("data-testid"), "graph-tools-row");
+			assert.equal(row.nextElementSibling?.getAttribute("data-testid"), "quiz-mechanics-row");
+			assert.equal(row.firstElementChild?.firstElementChild?.textContent, "Session tools");
+			const switches = row.querySelectorAll('[role="switch"]');
+			assert.equal(switches.length, 1);
+			assert.equal(switches[0]!.getAttribute("aria-label"), "Session tools");
+			assert.equal(switches[0]!.getAttribute("aria-checked"), String(value ?? true));
+			assert.equal(switches[0]!.hasAttribute("disabled"), false, "session tools remain available while graph tools are disabled");
+			assert.ok(!document.querySelector('[data-testid="tool-row-grep_sessions"]'));
+			assert.equal(row.firstElementChild?.lastElementChild?.textContent, "Lets the main session agent search and query saved learning sessions.");
 		}
 	});
 
@@ -443,15 +463,14 @@ describe("AppearanceSection (thin SSR)", () => {
 	it("text width defaults to Full; the media row dims", () => {
 		const html = renderToStaticMarkup(<AppearanceSection appearance={undefined} onSectionChange={() => {}} />);
 		assert.ok(html.includes("Full column"));
-		assert.ok(/<option value="full" selected="">Full<\/option>/.test(html), "Full is the selected option");
+		assert.ok(/data-testid="select-text-width"[^>]*><span[^>]*>Full<\/span>/.test(html), "Full is the selected option");
 		assert.ok(tagOf(html, "row-constrain-media").includes("opacity-40"), "media row dims under Full");
 	});
 
 	it("text width Large (80rem); media limit is off and live", () => {
 		const html = renderToStaticMarkup(<AppearanceSection appearance={{ textWidth: "xl" }} onSectionChange={() => {}} />);
 		assert.ok(html.includes("80rem"));
-		assert.ok(/<option value="xl" selected="">Large<\/option>/.test(html), "Large is the selected option");
-		for (const label of ["Full", "Large", "Medium", "Small"]) assert.ok(html.includes(`>${label}</option>`), label);
+		assert.ok(/data-testid="select-text-width"[^>]*><span[^>]*>Large<\/span>/.test(html), "Large is the selected option");
 		assert.ok(!tagOf(html, "row-constrain-media").includes("opacity-40"), "media row live under a measure");
 		assert.ok(tagOf(html, "toggle-limit-media-width").includes(`aria-checked="false"`));
 	});
