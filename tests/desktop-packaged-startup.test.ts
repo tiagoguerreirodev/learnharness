@@ -52,6 +52,7 @@ function bootPackaged(options: BootOptions = {}) {
 		name: "LearnHarness",
 		setName() {},
 		getPath: () => "/fixture/LearnHarness",
+		getVersion: () => "0.0.0",
 		setPath() {},
 		requestSingleInstanceLock: () => options.singleInstanceLock ?? false,
 		quit() {},
