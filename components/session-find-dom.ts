@@ -126,7 +126,7 @@ class StaticRangeLike {
 export function sessionFindRanges(scope: HTMLElement, query: string): Range[] {
 	if (!query) return [];
 	const roots = [
-		...(scope.matches("[data-session-find-root]") ? [scope] : []),
+		...(scope.matches("[data-session-find-root], [data-transcript-row]") ? [scope] : []),
 		...scope.querySelectorAll<HTMLElement>("[data-session-find-root]"),
 	];
 	const ranges: Range[] = [];

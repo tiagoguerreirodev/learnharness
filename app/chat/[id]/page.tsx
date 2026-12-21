@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
-import { Chat } from "@/components/chat";
+import { ChatFromSeed } from "@/components/chat";
 import { ClearOpeningChat } from "@/components/opening-chat";
 import { chatOpeningView, resolveSettings, slotsConfigured } from "@/src/core";
-import { compactionInFlight, getChat, isTurnRunning, readSettingsRecord, sessionCost, sessionCoverage, turnFailure } from "@/src/server";
+import { compactionInFlight, firstComposerModel, getChat, isTurnRunning, projectNativePoseMessages, readDispatchJobStatuses, readSettingsRecord, sessionCost, sessionCoverage, turnFailure } from "@/src/server";
+import { serializeSessionSeed } from "@/components/session-seed";
 
 export const dynamic = "force-dynamic";
 
@@ -25,16 +26,21 @@ export default async function ChatPage({
 	const initiallyCompacting = compactionInFlight(chat.id);
 	// Long, heavy idle sessions open on a safe tail; the client fetches the rest. A
 	// running turn, a compaction or a ?prompt= seed needs the whole record up front.
-	const view = chatOpeningView(chat.messages, { inFlight: initiallyInFlight, compacting: initiallyCompacting, prompt });
+	const view = chatOpeningView(projectNativePoseMessages(chat, initiallyInFlight), { inFlight: initiallyInFlight, compacting: initiallyCompacting, prompt });
+	const seedJson = serializeSessionSeed({
+		messages: view.messages,
+		jobs: readDispatchJobStatuses(chat.id),
+		modelDisplay: firstComposerModel(record?.models, chat.settings),
+	});
 	return (
 		<>
 		<ClearOpeningChat id={chat.id} />
-		<Chat
+		<ChatFromSeed
 			key={chat.id}
 			chatId={chat.id}
 			title={chat.title}
 			kind={chat.kind ?? "teach"}
-			initialMessages={view.messages}
+			seedJson={seedJson}
 			historyComplete={view.complete}
 			initialStats={{ turns: chat.turns, pricing: sessionCost(chat) }}
 			initialError={turnFailure(chat.id)}

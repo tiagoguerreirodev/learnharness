@@ -28,9 +28,10 @@ export interface VirtualTranscriptHandle {
 	scrollToBottom(): Promise<void>;
 }
 
-export function VirtualTranscript({ rows, handleRef, children }: {
+export function VirtualTranscript({ rows, handleRef, retainedRows, children }: {
 	rows: readonly TranscriptRow[];
 	handleRef: RefObject<VirtualTranscriptHandle | null>;
+	retainedRows?: readonly number[];
 	children: (row: TranscriptRow) => ReactNode;
 }) {
 	const context = useStickToBottomContext();
@@ -85,9 +86,9 @@ export function VirtualTranscript({ rows, handleRef, children }: {
 			for (let index = jump.sourceStart; index <= jump.sourceEnd && index < rows.length; index++) indexes.add(index);
 			for (let index = jump.tailStart; index < rows.length; index++) indexes.add(index);
 		}
-		for (const index of [...interactionRows, ...(pinned === null ? [] : [pinned])]) if (index < rows.length) indexes.add(index);
+		for (const index of [...interactionRows, ...(retainedRows ?? []), ...(pinned === null ? [] : [pinned])]) if (index < rows.length) indexes.add(index);
 		return [...indexes].sort((a, b) => a - b);
-	}, [jump, interactionRows, pinned, rows.length]);
+	}, [jump, interactionRows, pinned, retainedRows, rows.length]);
 	const virtualizer = useVirtualizer({
 		count: rows.length,
 		getScrollElement, getItemKey, estimateSize,
@@ -258,7 +259,7 @@ export function VirtualTranscript({ rows, handleRef, children }: {
 		if (!scroll) return;
 		const release = () => { cancelJumpRef.current(); setPinned(null); };
 		const retain = () => {
-			const indexes = transcriptInteractionRows(root.current, document.activeElement, document.getSelection());
+			const indexes = transcriptInteractionRows(root.current, document.activeElement, document.getSelection?.() ?? null);
 			setInteractionRows(previous => previous.length === indexes.length && previous.every((index, at) => index === indexes[at]) ? previous : indexes);
 		};
 		scroll.addEventListener("wheel", release, { passive: true });
@@ -278,8 +279,8 @@ export function VirtualTranscript({ rows, handleRef, children }: {
 	const scrollbarOffset = scrollbar.contentOffset();
 	return <div ref={root} data-virtual-transcript="" data-row-count={rows.length} data-transcript-jump={shift ? "" : undefined} data-transcript-drag={scrollbar.drag ? "" : undefined}
 		style={{ height: scrollbar.drag?.height ?? virtualizer.getTotalSize(), overflow: scrollbar.drag ? "clip" : undefined, position: "relative", width: "100%", overflowAnchor: "none" }}>
-		{items.map(item => <div key={item.key} ref={virtualizer.measureElement} data-index={item.index} data-transcript-row={item.index} data-session-find-root=""
-			className="flex min-w-0 flex-col gap-4"
+		{items.map(item => <div key={item.key} ref={virtualizer.measureElement} data-index={item.index} data-transcript-row={item.index}
+			className="lh-transcript-flow flex min-w-0 flex-col"
 			style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${item.start - scrollMargin + scrollbarOffset}px)`, paddingBottom: rows[item.index]!.gapAfter }}>
 			<TranscriptRowBody row={rows[item.index]!} state={stateForRow(rows[item.index]!.key)} render={children} />
 		</div>)}

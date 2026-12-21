@@ -95,7 +95,7 @@ export function VisualOutputCard({
 			</div>
 		);
 	}
-	if (result.image && !snapshot.image) return <div className="my-4 text-sm text-muted-foreground" role="status">{snapshot.failed ? "Image snapshot could not be loaded." : "Loading image…"}</div>;
+	if (result.image && !snapshot.image) return <div className="text-sm text-muted-foreground" role="status">{snapshot.failed ? "Image snapshot could not be loaded." : "Loading image…"}</div>;
 	return (
 		/* NO CARD CHROME (owner round, 2026-10-07): the figure is document
 		   material — no border, no padding box. Image first, then the CAPTION
@@ -105,8 +105,8 @@ export function VisualOutputCard({
 		<div
 			className={
 				!invertible || natural !== null
-					? "lh-media my-4 mx-auto w-fit max-w-full"
-					: "lh-media my-4 w-full"
+					? "lh-media w-fit max-w-full"
+					: "lh-media w-full"
 			}
 			data-testid="visual-card"
 		>

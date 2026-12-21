@@ -12,13 +12,13 @@ export interface TranscriptRow {
 	gapAfter: number;
 }
 
-export function transcriptRows(messages: readonly LhViewMessage[]): TranscriptRow[] {
+export function transcriptRows(messages: readonly LhViewMessage[], splitStep = (_messageIndex: number, _partIndex: number) => true): TranscriptRow[] {
 	const rows: TranscriptRow[] = [];
 	const firstText = firstSourceTextParts(messages);
 	messages.forEach((message, messageIndex) => {
 		const starts = [0];
 		if (message.role === "assistant") message.parts.forEach((part, index) => {
-			if (index > 0 && part.type === "step-start") starts.push(index);
+			if (index > 0 && part.type === "step-start" && splitStep(messageIndex, index)) starts.push(index);
 		});
 		starts.forEach((start, step) => {
 			const end = starts[step + 1] ?? message.parts.length;
